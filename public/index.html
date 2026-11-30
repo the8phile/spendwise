@@ -3154,10 +3154,10 @@ function cloudRefreshViews() {
 // ═══════════════════════════════════════
 //  DATA LAYER
 // ═══════════════════════════════════════
-const PALETTE = ['#FFDD33','#74b9ff','#a29bfe','#fd79a8','#ffa94d','#55efc4','#e17055','#fdcb6e','#ff6b6b','#6c5ce7','#00cec9','#fab1a0','#81ecec','#dfe6e9','#b2bec3'];
+const PALETTE = ['#6366F1','#74b9ff','#a29bfe','#fd79a8','#ffa94d','#55efc4','#e17055','#fdcb6e','#ff6b6b','#6c5ce7','#00cec9','#fab1a0','#81ecec','#dfe6e9','#b2bec3'];
 
 const DEFAULT_CATS = {
-  food:          {label:'Food & Dining',    emoji:'🍽',  color:'#FFDD33', group:'daily',     budget:60000},
+  food:          {label:'Food & Dining',    emoji:'🍽',  color:'#6366F1', group:'daily',     budget:60000},
   transport:     {label:'Transport',         emoji:'🚌',  color:'#74b9ff', group:'daily',     budget:30000},
   shopping:      {label:'Shopping',          emoji:'🛍',  color:'#ffa94d', group:'daily',     budget:40000},
   entertainment: {label:'Entertainment',     emoji:'🎬',  color:'#a29bfe', group:'lifestyle', budget:20000},
@@ -3166,7 +3166,7 @@ const DEFAULT_CATS = {
   utilities:     {label:'Utilities',         emoji:'⚡',  color:'#fdcb6e', group:'home',      budget:30000},
   rent:          {label:'Rent / Mortgage',   emoji:'🏠',  color:'#e17055', group:'home',      budget:0},
   subscriptions: {label:'Subscriptions',     emoji:'📱',  color:'#6c5ce7', group:'home',      budget:15000},
-  freelance:     {label:'Freelance',         emoji:'💼',  color:'#FFDD33', group:'income',    budget:0},
+  freelance:     {label:'Freelance',         emoji:'💼',  color:'#6366F1', group:'income',    budget:0},
   salary:        {label:'Salary',            emoji:'💵',  color:'#00cec9', group:'income',    budget:0},
   other:         {label:'Other',             emoji:'📦',  color:'#b2bec3', group:'custom',    budget:15000},
 };
@@ -3202,7 +3202,7 @@ function loadUserData() {
 try { expenses   = JSON.parse(localStorage.getItem(getUserExpKey())  || '[]'); } catch(e) { expenses = []; }
 try { categories = JSON.parse(localStorage.getItem(getUserCatKey())  || 'null') || JSON.parse(JSON.stringify(DEFAULT_CATS)); } catch(e) { categories = JSON.parse(JSON.stringify(DEFAULT_CATS)); }
 
-let selEmoji = '📦', selColor = '#FFDD33', editingCatId = null;
+let selEmoji = '📦', selColor = '#6366F1', editingCatId = null;
 let recurFreq = 'monthly';
 let paymentMethod = 'cash';
 let wChart=null, cChart=null, tChart=null;
@@ -3708,7 +3708,7 @@ function openCatEditor(catId) {
   editingCatId = catId;
   const existing = catId ? categories[catId] : null;
   selEmoji = existing ? existing.emoji : '📦';
-  selColor = existing ? existing.color : '#FFDD33';
+  selColor = existing ? existing.color : '#6366F1';
 
   document.getElementById('modal-title').textContent = catId ? 'Edit Category' : 'New Category';
   document.getElementById('me-name').value    = existing ? existing.label : '';
@@ -5640,8 +5640,8 @@ function computeMonthGrade(total, totalBud, momChg, zeroDays, daysInMonth, mOut)
   if (momChg!==null) score += (momChg<=-15?15:momChg<=-5?10:momChg<0?5:momChg<10?0:momChg<20?-5:-12);
   score += Math.min(15, zeroDays * 2);
   const grades = [
-    { min:90, letter:'A', plus:true,  color:'#FFDD33', chipCls:'green',  title:'Outstanding!',   subtitle:'Exceptional financial control this month.' },
-    { min:80, letter:'A', plus:false, color:'#FFDD33', chipCls:'green',  title:'Excellent',       subtitle:'Strong discipline across the board.' },
+    { min:90, letter:'A', plus:true,  color:'#6366F1', chipCls:'green',  title:'Outstanding!',   subtitle:'Exceptional financial control this month.' },
+    { min:80, letter:'A', plus:false, color:'#6366F1', chipCls:'green',  title:'Excellent',       subtitle:'Strong discipline across the board.' },
     { min:70, letter:'B', plus:true,  color:'#74b9ff', chipCls:'blue',   title:'Very Good',       subtitle:'Above average performance with minor areas to improve.' },
     { min:60, letter:'B', plus:false, color:'#74b9ff', chipCls:'blue',   title:'Good',            subtitle:'Solid month — a few tweaks would push you higher.' },
     { min:50, letter:'C', plus:true,  color:'#ffa94d', chipCls:'amber',  title:'Average',         subtitle:'Some categories need attention this month.' },
