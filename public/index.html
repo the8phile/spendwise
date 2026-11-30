@@ -777,8 +777,6 @@ button,input,select,textarea{font-family:'Plus Jakarta Sans',sans-serif;transiti
 [data-theme="light"] .mobile-nav{background:var(--bg2);border-top-color:var(--border2)}
 [data-theme="light"] .mob-tab{color:var(--text3)}
 [data-theme="light"] .mob-tab.active{color:var(--accent-text)}
-[data-theme="light"] .mob-more-btn{background:var(--bg3);border-color:var(--border);color:var(--text2)}
-[data-theme="light"] #mob-more-drawer{background:var(--bg2);border-top-color:var(--border2)}
 [data-theme="light"] .toast{background:var(--bg2);border-color:var(--border2);color:var(--text1)}
 [data-theme="light"] .det-filter-btn{background:var(--bg3);border-color:var(--border);color:var(--text2)}
 [data-theme="light"] .ins-period-btn{background:var(--bg3);border-color:var(--border);color:var(--text2)}
@@ -1192,8 +1190,6 @@ button,input,select,textarea{font-family:'Plus Jakarta Sans',sans-serif;transiti
 }
 /* Mobile nav */
 [data-theme="light"] .mobile-nav { background: #ffffff; border-color: rgba(0,0,0,.08); box-shadow: 0 8px 28px rgba(0,0,0,.14); }
-[data-theme="light"] #mob-more-drawer { background: #ffffff; border-color: rgba(0,0,0,.08); }
-[data-theme="light"] .mob-more-btn { background: #f7f9fc; border-color: rgba(0,0,0,.08); color: var(--text2); }
 /* Welcome chip */
 [data-theme="light"] .welcome-chip { background: var(--accent-bg); color:var(--accent-text); border-color: var(--accent-bd); }
 /* Recur badge */
@@ -1385,6 +1381,7 @@ button,input,select,textarea{font-family:'Plus Jakarta Sans',sans-serif;transiti
   .card-title{font-size:13px}
 }
 /* ═══ REDESIGN LAYER (Finans look) — overrides earlier rules ═══ */
+[data-theme] .welcome-chip{background:transparent;color:var(--text2);border:none;padding-left:0}
 [data-theme="light"] body{
   background:
     radial-gradient(420px 320px at 0% 0%, rgba(255,221,51,.22), transparent 70%),
@@ -2054,33 +2051,19 @@ function cloudRefreshViews() {
     <span class="mob-icon"><i class="ti ti-file-text" aria-hidden="true"></i></span>
     <span class="mob-badge" id="mob-nb-count">0</span>
   </button>
-  <button class="mob-tab" id="mt-more"       data-page="more" aria-label="More">
+  <button class="mob-tab" id="mt-profile" data-page="profile" aria-label="Profile">
     <span class="mob-icon"><i class="ti ti-user" aria-hidden="true"></i></span>
-    <span class="mob-badge" id="mob-nb-alerts">0</span>
   </button>
 </nav>
 
 <!-- Mobile FAB — floats centered above the nav bar's middle gap -->
 <button class="mobile-fab" id="mobile-fab" aria-label="Add expense" title="Add expense"><i class="ti ti-plus" aria-hidden="true"></i></button>
 
-<!-- Mobile "More" drawer -->
-<div id="mob-more-drawer" style="display:none;position:fixed;bottom:calc(96px + env(safe-area-inset-bottom,0px));left:14px;right:14px;background:var(--bg2);border:1px solid var(--border2);border-radius:22px;z-index:899;padding:14px;box-shadow:0 -4px 24px rgba(0,0,0,.5)">
-  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
-    <button class="mob-more-btn" data-page="categories"><span style="font-size:22px"><i class="ti ti-tag" aria-hidden="true"></i></span><span>Categories</span></button>
-    <button class="mob-more-btn" data-page="budgets"><span style="font-size:22px"><i class="ti ti-target-arrow" aria-hidden="true"></i></span><span>Budgets</span></button>
-    <button class="mob-more-btn" data-page="detector"><span style="font-size:22px"><i class="ti ti-brain" aria-hidden="true"></i></span><span>Alerts</span></button>
-    <button class="mob-more-btn" data-page="planner"><span style="font-size:22px"><i class="ti ti-map-2" aria-hidden="true"></i></span><span>Planner</span></button>
-    <button class="mob-more-btn" data-page="story"><span style="font-size:22px"><i class="ti ti-book-2" aria-hidden="true"></i></span><span>Story</span></button>
-    <button class="mob-more-btn" onclick="closeMobMore();openSettings()"><span style="font-size:22px"><i class="ti ti-settings" aria-hidden="true"></i></span><span>Settings</span></button>
-  </div>
-</div>
+
 
 <style>
 .mobile-nav{display:none}
 .mobile-fab{display:none}
-#mob-more-drawer{display:none}
-.mob-more-btn{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 4px;border-radius:var(--r);background:var(--bg3);border:1px solid var(--border);cursor:pointer;font-size:10px;font-weight:700;color:var(--text2);font-family:'Plus Jakarta Sans',sans-serif;transition:all .15s}
-.mob-more-btn:hover,.mob-more-btn:active{background:var(--bg4);color:var(--text1)}
 @media(max-width:768px){
   .mobile-nav{display:flex}
   .mobile-fab{display:flex}
@@ -2110,11 +2093,12 @@ function cloudRefreshViews() {
     <a class="nav-item" onclick="nav('detector',this)"><div class="ni"><i class="ti ti-brain" aria-hidden="true"></i></div>Detector<span class="nav-badge" id="nb-alerts" style="background:var(--red)">0</span></a>
     <a class="nav-item" onclick="nav('planner',this)"><div class="ni"><i class="ti ti-map-2" aria-hidden="true"></i></div>Saving Plan</a>
     <a class="nav-item" onclick="nav('story',this)"><div class="ni"><i class="ti ti-book-2" aria-hidden="true"></i></div>Monthly Story</a>
+    <div class="nav-section">Account</div><a class="nav-item" onclick="nav('profile',this)"><div class="ni"><i class="ti ti-user" aria-hidden="true"></i></div>Profile</a>
   </nav>
   <div class="sidebar-footer">
-    <div class="user-row">
-      <div class="avatar">JD</div>
-      <div><div class="u-name">Jane Doe</div><div class="u-role">Personal · Free</div></div>
+    <div class="user-row" onclick="nav('profile',null)" style="cursor:pointer">
+      <span id="sb-avatar"></span>
+      <div><div class="u-name" id="sb-name"></div><div class="u-role" id="sb-role"></div></div>
     </div>
   </div>
 </aside>
@@ -2123,6 +2107,7 @@ function cloudRefreshViews() {
 <div class="main">
   <header class="topbar">
     <div>
+      <span class="tb-avatar" id="tb-avatar" onclick="nav('profile',null)"></span>
       <span class="welcome-chip" id="welcome-name-chip"></span>
       <div class="page-title" id="pt">Dashboard</div>
       <div class="page-sub" id="ps">Welcome back — here's your financial overview</div>
@@ -2151,8 +2136,6 @@ function cloudRefreshViews() {
         <span class="notif-dot" id="notif-dot" style="display:none"></span>
         <span class="notif-count-badge" id="notif-count-badge" style="display:none">0</span>
       </div>
-      <button class="theme-toggle" id="theme-toggle-btn" title="Toggle light/dark mode" aria-label="Toggle theme"><i class="ti ti-moon" id="theme-toggle-icon" aria-hidden="true"></i></button>
-      <button class="tb-btn" onclick="openSettings()" title="Settings" aria-label="Settings" style="font-size:15px"><i class="ti ti-settings" aria-hidden="true"></i></button>
       <button class="btn-add" onclick="nav('add',null)">+ Add Expense</button>
     </div>
   </header>
@@ -3081,7 +3064,35 @@ function cloudRefreshViews() {
       <!-- Hidden infographic canvas (for export) -->
       <canvas id="story-infographic-canvas" style="display:none"></canvas>
 
-    </div><!-- /p-story -->
+    </div>
+
+<!-- ══════════════════ PROFILE ══════════════════ -->
+<div id="p-profile" class="page">
+  <div class="form-narrow">
+    <div class="profile-card" id="profile-card"></div>
+    <div class="group-title">Settings</div>
+    <div class="set-list">
+      <label class="set-row"><span class="set-ico ico-yellow"><i class="ti ti-bell" aria-hidden="true"></i></span>Notifications<span class="switch"><input type="checkbox" id="pf-notif" onchange="setNotificationsEnabled(this.checked)"><span></span></span></label>
+      <button class="set-row" onclick="nav('language',null)"><span class="set-ico ico-purple"><i class="ti ti-language" aria-hidden="true"></i></span>Language<span class="set-val" id="pf-lang-val"></span><i class="ti ti-chevron-right" aria-hidden="true"></i></button>
+      <label class="set-row"><span class="set-ico ico-blue"><i class="ti ti-moon" aria-hidden="true"></i></span>Dark mode<span class="switch"><input type="checkbox" id="pf-dark" onchange="setThemeDark(this.checked)"><span></span></span></label>
+    </div>
+    <div class="group-title">Your money</div>
+    <div class="set-list">
+      <button class="set-row" onclick="nav('expenses',null)"><span class="set-ico ico-green"><i class="ti ti-arrows-exchange" aria-hidden="true"></i></span>Transactions<i class="ti ti-chevron-right" aria-hidden="true"></i></button>
+      <button class="set-row" onclick="nav('categories',null)"><span class="set-ico ico-orange"><i class="ti ti-tag" aria-hidden="true"></i></span>Categories<i class="ti ti-chevron-right" aria-hidden="true"></i></button>
+      <button class="set-row" onclick="nav('budgets',null)"><span class="set-ico ico-yellow"><i class="ti ti-target-arrow" aria-hidden="true"></i></span>Budgets<i class="ti ti-chevron-right" aria-hidden="true"></i></button>
+      <button class="set-row" onclick="nav('detector',null)"><span class="set-ico ico-red"><i class="ti ti-brain" aria-hidden="true"></i></span>Alerts<i class="ti ti-chevron-right" aria-hidden="true"></i></button>
+      <button class="set-row" onclick="nav('planner',null)"><span class="set-ico ico-green"><i class="ti ti-map-2" aria-hidden="true"></i></span>Saving Plan<i class="ti ti-chevron-right" aria-hidden="true"></i></button>
+      <button class="set-row" onclick="nav('story',null)"><span class="set-ico ico-purple"><i class="ti ti-book-2" aria-hidden="true"></i></span>Monthly Story<i class="ti ti-chevron-right" aria-hidden="true"></i></button>
+    </div>
+    <div class="group-title">Account</div>
+    <div class="set-list">
+      <button class="set-row" id="pf-security-row" onclick="nav('security',null)"><span class="set-ico ico-orange"><i class="ti ti-shield-lock" aria-hidden="true"></i></span>Security &amp; Password<i class="ti ti-chevron-right" aria-hidden="true"></i></button>
+      <button class="set-row" onclick="doLogout()"><span class="set-ico ico-red"><i class="ti ti-logout" aria-hidden="true"></i></span><span id="pf-logout-label">Logout</span><i class="ti ti-chevron-right" aria-hidden="true"></i></button>
+    </div>
+  </div>
+</div>
+<!-- /p-story -->
 
   </div>
 </div>
@@ -3188,49 +3199,6 @@ function cloudRefreshViews() {
 </div>
 
 <!-- ═══ SETTINGS MODAL ═══ -->
-<div id="settings-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:1500;align-items:center;justify-content:center;padding:20px;backdrop-filter:blur(4px)">
-  <div class="modal" style="max-width:420px">
-    <div class="modal-head">
-      <div class="modal-title"><i class="ti ti-settings" aria-hidden="true"></i> Settings</div>
-      <button class="modal-close" onclick="closeSettings()">✕</button>
-    </div>
-    <div class="form-group" style="margin-bottom:16px">
-      <label class="f-label">Your name</label>
-      <input class="f-input" id="set-name" type="text" placeholder="Your name">
-    </div>
-    <label class="f-label" style="display:block;margin-bottom:10px">Currency</label>
-    <div class="ob-currency-grid" style="grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:20px">
-      <button class="ob-currency-btn set-currency-btn" data-currency="FCFA" onclick="document.querySelectorAll('.set-currency-btn').forEach(b=>b.classList.remove('selected'));this.classList.add('selected')">
-        <span class="ob-cur-symbol">XAF</span><span class="ob-cur-name">FCFA</span>
-      </button>
-      <button class="ob-currency-btn set-currency-btn" data-currency="USD" onclick="document.querySelectorAll('.set-currency-btn').forEach(b=>b.classList.remove('selected'));this.classList.add('selected')">
-        <span class="ob-cur-symbol">$</span><span class="ob-cur-name">USD</span>
-      </button>
-      <button class="ob-currency-btn set-currency-btn" data-currency="EUR" onclick="document.querySelectorAll('.set-currency-btn').forEach(b=>b.classList.remove('selected'));this.classList.add('selected')">
-        <span class="ob-cur-symbol">€</span><span class="ob-cur-name">EUR</span>
-      </button>
-      <button class="ob-currency-btn set-currency-btn" data-currency="GBP" onclick="document.querySelectorAll('.set-currency-btn').forEach(b=>b.classList.remove('selected'));this.classList.add('selected')">
-        <span class="ob-cur-symbol">£</span><span class="ob-cur-name">GBP</span>
-      </button>
-      <button class="ob-currency-btn set-currency-btn" data-currency="NGN" onclick="document.querySelectorAll('.set-currency-btn').forEach(b=>b.classList.remove('selected'));this.classList.add('selected')">
-        <span class="ob-cur-symbol">₦</span><span class="ob-cur-name">NGN</span>
-      </button>
-      <button class="ob-currency-btn set-currency-btn" data-currency="GHS" onclick="document.querySelectorAll('.set-currency-btn').forEach(b=>b.classList.remove('selected'));this.classList.add('selected')">
-        <span class="ob-cur-symbol">₵</span><span class="ob-cur-name">GHS</span>
-      </button>
-    </div>
-    <label class="f-label" style="display:block;margin-bottom:10px">Appearance</label>
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;padding:12px 14px;background:var(--bg3);border:1px solid var(--border);border-radius:12px">
-      <span style="font-size:13px;color:var(--text2)">Light / dark mode</span>
-      <button class="tb-btn" id="theme-toggle-btn-settings" onclick="toggleTheme()" title="Toggle light/dark mode" aria-label="Toggle theme"><i class="ti ti-moon" id="theme-toggle-icon-settings" aria-hidden="true"></i></button>
-    </div>
-    <div style="display:flex;gap:10px">
-      <button class="btn-primary" onclick="saveSettings()">Save changes</button>
-      <button class="btn-ghost" onclick="closeSettings()">Cancel</button>
-    </div>
-  </div>
-</div>
-
 <!-- ═══ CATEGORY EDITOR MODAL ═══ -->
 <div class="modal-overlay hidden" id="cat-modal">
   <div class="modal">
@@ -3419,6 +3387,11 @@ const PINFO = {
   detector:   {title:'Behavior Detector',  sub:'AI-powered spending anomaly detection & alerts'},
   planner:    {title:'Smart Saving Plan',  sub:'Personalized 7-day & 30-day saving plans built from your spending patterns'},
   story:      {title:'Monthly Financial Story', sub:'Your month in numbers — highlights, trends, and performance recap'},
+  profile:        {title:'Profile',             sub:'Your account and settings'},
+  'edit-profile': {title:'Edit Profile',        sub:'Name, photo and currency'},
+  notifications:  {title:'Notifications',       sub:'Spending alerts and budget warnings'},
+  security:       {title:'Security & Password', sub:'Keep your account safe'},
+  language:       {title:'Language',            sub:'Choose the app language'},
 };
 
 function nav(id, el) {
@@ -3427,7 +3400,7 @@ function nav(id, el) {
   document.getElementById('p-' + id).classList.add('active');
   if (el) el.classList.add('active');
   else {
-    const order = ['dashboard','expenses','add','categories','budgets','insights','detector','planner','story'];
+    const order = ['dashboard','expenses','add','categories','budgets','insights','detector','planner','story','profile'];
     document.querySelectorAll('.nav-item')[order.indexOf(id)]?.classList.add('active');
   }
   document.getElementById('pt').textContent = t(PINFO[id].title);
@@ -3441,6 +3414,8 @@ function nav(id, el) {
   if (id==='detector')   renderDetector();
   if (id==='planner')    renderPlanner();
   if (id==='story')      renderStory();
+  if (id==='profile')    renderProfile();
+  try { setMobTab(id); } catch (e) {}
   translateDom();
 }
 
@@ -5987,21 +5962,6 @@ function bindMobileNav() {
   document.querySelectorAll('.mob-tab[data-page]').forEach(function(btn) {
     btn.addEventListener('click', function() {
       var page = btn.dataset.page;
-      if (page === 'more') {
-        toggleMobMore();
-      } else {
-        closeMobMore();
-        nav(page, null);
-        setMobTab(page);
-      }
-    });
-  });
-
-  // More drawer buttons
-  document.querySelectorAll('.mob-more-btn[data-page]').forEach(function(btn) {
-    btn.addEventListener('click', function() {
-      var page = btn.dataset.page;
-      closeMobMore();
       nav(page, null);
       setMobTab(page);
     });
@@ -6010,43 +5970,16 @@ function bindMobileNav() {
   // FAB
   var fab = document.getElementById('mobile-fab');
   if (fab) fab.addEventListener('click', function() {
-    closeMobMore();
     nav('add', null);
     setMobTab('add');
-  });
-
-  // Close drawer on outside tap
-  document.addEventListener('click', function(e) {
-    var drawer = document.getElementById('mob-more-drawer');
-    if (!drawer) return;
-    if (drawer.style.display !== 'none'
-        && !drawer.contains(e.target)
-        && !e.target.closest('#mt-more')) {
-      closeMobMore();
-    }
   });
 }
 
 function setMobTab(id) {
-  document.querySelectorAll('.mob-tab').forEach(function(t) { t.classList.remove('active'); });
-  var el = document.getElementById('mt-' + id);
-  if (el) {
-    el.classList.add('active');
-  } else {
-    var more = document.getElementById('mt-more');
-    if (more) more.classList.add('active');
-  }
-}
-
-function toggleMobMore() {
-  var d = document.getElementById('mob-more-drawer');
-  if (!d) return;
-  d.style.display = d.style.display === 'none' ? 'block' : 'none';
-}
-
-function closeMobMore() {
-  var d = document.getElementById('mob-more-drawer');
-  if (d) d.style.display = 'none';
+  document.querySelectorAll('.mob-tab').forEach(function (t) { t.classList.remove('active'); });
+  var el = document.getElementById('mt-' + id)
+    || (PROFILE_PAGES.indexOf(id) >= 0 ? document.getElementById('mt-profile') : null);
+  if (el) el.classList.add('active');
 }
 
 function syncBadges() {
@@ -6182,10 +6115,6 @@ function applyTheme(theme, animate) {
   root.setAttribute('data-theme', theme);
   localStorage.setItem('sw_theme', theme);
 
-  var icon = document.getElementById('theme-toggle-icon');
-  if (icon) icon.className = 'ti ' + (theme === 'light' ? 'ti-moon' : 'ti-sun');
-  var iconS = document.getElementById('theme-toggle-icon-settings');
-  if (iconS) iconS.className = 'ti ' + (theme === 'light' ? 'ti-moon' : 'ti-sun');
 
   // Update <meta theme-color> for mobile browser chrome
   var meta = document.querySelector('meta[name="theme-color"]');
@@ -6326,14 +6255,72 @@ function updateGreeting() {
   // Topbar welcome chip
   var chip = document.getElementById('welcome-name-chip');
   if (chip) chip.textContent = 'Hi, ' + name;
+  renderUserChrome();
 }
+
+/** Round avatar: photo if set (and safe), otherwise initials. */
+function avatarHtml(size, photo) {
+  if (photo === undefined) photo = USER_PROFILE.photo;
+  var style = ' style="--size:' + size + 'px"';
+  if (photo && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(photo)) {
+    return '<span class="avatar-circle"' + style + '><img src="' + photo + '" alt=""></span>';
+  }
+  var name = (USER_PROFILE.name || '').replace(/&[#a-z0-9]+;/gi, ' ').trim();
+  var initials = name ? name.split(/\s+/).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join('') : '?';
+  return '<span class="avatar-circle"' + style + '>' + escHtml(initials) + '</span>';
+}
+
+function renderUserChrome() {
+  var tb = document.getElementById('tb-avatar'); if (tb) tb.innerHTML = avatarHtml(36);
+  var sa = document.getElementById('sb-avatar'); if (sa) sa.innerHTML = avatarHtml(34);
+  var sn = document.getElementById('sb-name');   if (sn) sn.innerHTML = USER_PROFILE.name || t('Guest');
+  var sr = document.getElementById('sb-role');   if (sr) sr.textContent = USER_PROFILE.accountEmail ? t('Cloud backup on') : t('Guest mode');
+}
+
+function renderProfile() {
+  var email = USER_PROFILE.accountEmail;
+  document.getElementById('profile-card').innerHTML =
+    avatarHtml(56)
+    + '<div style="min-width:0"><div class="pc-name">' + (USER_PROFILE.name || t('Guest')) + '</div>'
+    + '<div class="pc-email">' + (email ? escHtml(email) : t('Guest mode — data stays on this device')) + '</div></div>'
+    + '<button class="pill-btn" onclick="nav(\'edit-profile\',null)">' + t('Edit Profile') + '</button>';
+  document.getElementById('pf-notif').checked = USER_PROFILE.notifications !== false;
+  document.getElementById('pf-dark').checked = document.documentElement.getAttribute('data-theme') === 'dark';
+  document.getElementById('pf-lang-val').textContent = I18N_LANGS[currentLang()];
+  document.getElementById('pf-security-row').style.display = (email && cloudSignedIn()) ? '' : 'none';
+  document.getElementById('pf-logout-label').textContent = email ? t('Logout') : t('Log in / Sign up');
+}
+
+function setNotificationsEnabled(on) {
+  USER_PROFILE.notifications = !!on;
+  saveProfile();
+  runDetector();
+}
+
+function setThemeDark(on) {
+  var theme = on ? 'dark' : 'light';
+  applyTheme(theme, true);
+  try { localStorage.setItem('sw_theme', theme); } catch (e) {}
+}
+
+async function doLogout() {
+  if (!USER_PROFILE.accountEmail) { agShowGate(); return; }        // guest: go to log in / sign up
+  if (!confirm(t('Log out of SpendWise on this device?'))) return;
+  try { await cloudPushPrefs(); } catch (e) {}
+  try { if (cloudSignedIn()) await api('POST', '/auth/logout'); } catch (e) {}
+  apiSetToken('');                     // before saveProfile, so nothing more is pushed
+  switchToUserAccount('', false);      // guest bucket; this account's local data stays for offline re-login
+  USER_PROFILE.name = ''; USER_PROFILE.photo = '';
+  saveProfile();
+  document.getElementById('app-layout').style.display = 'none';
+  agShowGate();
+}
+
+var PROFILE_PAGES = ['profile', 'edit-profile', 'security', 'language', 'categories', 'budgets', 'planner', 'story', 'detector'];
 
 document.getElementById('f-date').value = today();
 syncBadges();
 
-// ── Theme toggle button wiring ──
-var ttBtn = document.getElementById('theme-toggle-btn');
-if (ttBtn) ttBtn.addEventListener('click', toggleTheme);
 
 // ═══ AUTH GATE FUNCTIONS ═══════════════════════════════════════════════════
 
@@ -7291,30 +7278,7 @@ function finishOnboarding() {
   toast('Welcome to SpendWise, ' + USER_PROFILE.name + '! \uD83C\uDF89');
 }
 
-function openSettings() {
-  document.getElementById('settings-modal').style.display = 'flex';
-  document.getElementById('set-name').value = USER_PROFILE.name || '';
-  // Mark active currency
-  document.querySelectorAll('.set-currency-btn').forEach(function(b) {
-    b.classList.toggle('selected', b.dataset.currency === (USER_PROFILE.currency || 'FCFA'));
-  });
-}
-
-function closeSettings() {
-  document.getElementById('settings-modal').style.display = 'none';
-}
-
-function saveSettings() {
-  var nameVal = document.getElementById('set-name').value.trim();
-  if (nameVal) USER_PROFILE.name = escHtml(nameVal);
-  var cur = document.querySelector('.set-currency-btn.selected');
-  if (cur) USER_PROFILE.currency = cur.dataset.currency;
-  saveProfile();
-  closeSettings();
-  updateGreeting();
-  renderDashboard();
-  toast('Settings saved \u2713');
-}
+function openSettings() { nav('profile', null); }
 </script>
 
   
