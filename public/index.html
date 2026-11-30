@@ -821,159 +821,11 @@ button,input,select,textarea{font-family:'Plus Jakarta Sans',sans-serif;transiti
   100%{ transform:scale(1);  opacity:1; }
 }
 
-/* The dropdown panel */
-.notif-panel {
-  position:absolute;
-  top:calc(100% + 8px);
-  right:16px;
-  width:380px;
-  max-height:520px;
-  background:var(--bg2);
-  border:1px solid var(--border2);
-  border-radius:var(--r2);
-  box-shadow:var(--shadow2);
-  z-index:400;
-  display:flex;
-  flex-direction:column;
-  overflow:hidden;
-  animation:panelSlide .2s cubic-bezier(.4,0,.2,1);
-}
-@keyframes panelSlide {
-  from { opacity:0; transform:translateY(-8px) scale(.97); }
-  to   { opacity:1; transform:translateY(0)    scale(1);   }
-}
-
 /* Make topbar position:relative so panel anchors to it */
 .topbar { position:relative; }
 
-.notif-panel-header {
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  padding:14px 16px 12px;
-  border-bottom:1px solid var(--border);
-  flex-shrink:0;
-}
-.notif-panel-title {
-  display:flex; align-items:center; gap:8px;
-  font-size:14px; font-weight:700; color:var(--text1); letter-spacing:-.2px;
-}
-.notif-panel-icon { font-size:16px; }
-.notif-panel-badge {
-  background:var(--red-bg); color:var(--red);
-  border:1px solid var(--red-bd);
-  font-size:10px; font-weight:800;
-  padding:2px 7px; border-radius:10px;
-}
-.notif-mark-read {
-  background:none; border:1px solid var(--border);
-  border-radius:var(--r); padding:4px 10px;
-  font-size:11px; font-weight:700; color:var(--text3);
-  cursor:pointer; font-family:'Plus Jakarta Sans',sans-serif;
-  transition:all .15s;
-}
-.notif-mark-read:hover { border-color:var(--accent-bd); color:var(--accent-text); }
-.notif-close-btn {
-  width:28px; height:28px;
-  border-radius:8px; border:1px solid var(--border);
-  background:var(--bg3); cursor:pointer;
-  font-size:13px; color:var(--text3);
-  display:flex; align-items:center; justify-content:center;
-  transition:all .15s; font-family:'Plus Jakarta Sans',sans-serif;
-}
-.notif-close-btn:hover { color:var(--text1); border-color:var(--border2); }
-
-.notif-panel-body {
-  flex:1; overflow-y:auto; padding:10px 12px;
-}
-.notif-panel-body::-webkit-scrollbar { width:3px; }
-.notif-panel-body::-webkit-scrollbar-thumb { background:var(--bg4); border-radius:3px; }
-
-/* Individual alert row inside the panel */
-.notif-item {
-  display:flex; align-items:flex-start; gap:11px;
-  padding:11px 12px; border-radius:var(--r);
-  margin-bottom:6px; border:1px solid transparent;
-  transition:background .12s; cursor:default;
-  animation:alertFadeIn .25s ease;
-}
-.notif-item:last-child { margin-bottom:0; }
-@keyframes alertFadeIn {
-  from { opacity:0; transform:translateX(6px); }
-  to   { opacity:1; transform:translateX(0);   }
-}
-.notif-item.sev-critical { background:rgba(255,107,107,.07); border-color:rgba(255,107,107,.22); }
-.notif-item.sev-warning  { background:rgba(255,169,77,.07);  border-color:rgba(255,169,77,.22);  }
-.notif-item.sev-info     { background:rgba(116,185,255,.07); border-color:rgba(116,185,255,.18); }
-.notif-item.sev-positive { background:rgba(255,221,51,.07);   border-color:rgba(255,221,51,.2);   }
-.notif-item:hover { filter:brightness(1.06); }
-
-.notif-item-icon {
-  width:34px; height:34px; border-radius:var(--r);
-  display:flex; align-items:center; justify-content:center;
-  font-size:16px; flex-shrink:0;
-}
-.notif-item-body { flex:1; min-width:0; }
-.notif-item-title { font-size:13px; font-weight:700; color:var(--text1); line-height:1.35; }
-.notif-item-desc  { font-size:11.5px; color:var(--text2); margin-top:3px; line-height:1.5; }
-.notif-item-meta  { display:flex; align-items:center; gap:7px; margin-top:6px; flex-wrap:wrap; }
-.notif-item-pill  {
-  font-size:9.5px; font-weight:700; padding:2px 7px;
-  border-radius:8px; letter-spacing:.03em;
-}
-.notif-item-delta {
-  font-size:13px; font-weight:800;
-  font-family:inherit;font-variant-numeric:tabular-nums;
-  letter-spacing:-.3px; white-space:nowrap; margin-top:2px; flex-shrink:0;
-}
-
-/* Empty state */
-.notif-empty {
-  display:flex; flex-direction:column; align-items:center;
-  justify-content:center; padding:36px 20px; gap:10px;
-  color:var(--text3); text-align:center;
-}
-.notif-empty-icon { font-size:36px; opacity:.5; }
-.notif-empty-title { font-size:14px; font-weight:700; color:var(--text2); }
-.notif-empty-desc  { font-size:12px; line-height:1.55; max-width:240px; }
-
-.notif-panel-footer {
-  padding:10px 12px 12px;
-  border-top:1px solid var(--border);
-  flex-shrink:0;
-}
-.notif-view-all {
-  width:100%; padding:10px;
-  background:var(--accent-bg); color:var(--accent-text);
-  border:1px solid var(--accent-bd); border-radius:var(--r);
-  font-size:12.5px; font-weight:700; cursor:pointer;
-  font-family:'Plus Jakarta Sans',sans-serif; transition:all .15s;
-}
-.notif-view-all:hover { background:rgba(255,221,51,.18); }
-
-/* Light mode overrides for panel */
-[data-theme="light"] .notif-panel { background:#fff; border-color:rgba(0,0,0,.12); }
-[data-theme="light"] .notif-panel-header { border-bottom-color:rgba(0,0,0,.08); }
-[data-theme="light"] .notif-close-btn { background:#f0f4f8; border-color:rgba(0,0,0,.1); }
-[data-theme="light"] .notif-mark-read { border-color:rgba(0,0,0,.1); }
-[data-theme="light"] .notif-panel-footer { border-top-color:rgba(0,0,0,.08); }
-[data-theme="light"] .notif-item.sev-critical { background:rgba(229,62,62,.06); border-color:rgba(229,62,62,.2); }
-[data-theme="light"] .notif-item.sev-warning  { background:rgba(217,119,6,.06); border-color:rgba(217,119,6,.2); }
-[data-theme="light"] .notif-item.sev-info     { background:rgba(43,108,176,.06); border-color:rgba(43,108,176,.15); }
-[data-theme="light"] .notif-item.sev-positive { background:rgba(124,58,237,.06);  border-color:rgba(124,58,237,.18); }
-[data-theme="light"] .notif-panel-badge { background:var(--red-bg); color:var(--red); }
 [data-theme="light"] .notif-count-badge { border-color:#fff; }
-[data-theme="light"] .notif-panel-body::-webkit-scrollbar-thumb { background:var(--bg5); }
 
-/* Mobile: full-width panel from top */
-@media(max-width:768px){
-  .notif-panel {
-    position:fixed;
-    top:54px; left:10px; right:10px;
-    width:auto; max-height:70vh;
-    border-radius:var(--r2);
-  }
-}
 
 /* ════════════════════════════════════
    WELCOME CHIP
@@ -2139,7 +1991,7 @@ function cloudRefreshViews() {
         <span id="net-dot-label">Online</span>
       </div>
       <div class="tb-btn"><i class="ti ti-search" aria-hidden="true"></i></div>
-      <div class="tb-btn notif-btn" id="notif-bell" onclick="toggleNotifPanel()" title="Behavior Alerts" aria-label="Open alerts" style="position:relative">
+      <div class="tb-btn notif-btn" id="notif-bell" onclick="nav('notifications',null)" title="Notifications" aria-label="Notifications" style="position:relative">
         <i class="ti ti-bell" aria-hidden="true"></i>
         <span class="notif-dot" id="notif-dot" style="display:none"></span>
         <span class="notif-count-badge" id="notif-count-badge" style="display:none">0</span>
@@ -2147,31 +1999,6 @@ function cloudRefreshViews() {
       <button class="btn-add" onclick="nav('add',null)">+ Add Expense</button>
     </div>
   </header>
-
-  <!-- ═══ NOTIFICATION PANEL ═══ -->
-  <div id="notif-panel" class="notif-panel" style="display:none" role="dialog" aria-label="Behavior Alerts">
-    <div class="notif-panel-header">
-      <div class="notif-panel-title">
-        <span class="notif-panel-icon"><i class="ti ti-bell" aria-hidden="true"></i></span>
-        <span>Behavior Alerts</span>
-        <span class="notif-panel-badge" id="notif-panel-badge">0</span>
-      </div>
-      <div style="display:flex;align-items:center;gap:8px">
-        <button class="notif-mark-read" onclick="markAllRead()" title="Mark all as read"><i class="ti ti-check" aria-hidden="true"></i> Clear</button>
-        <button class="notif-close-btn" onclick="closeNotifPanel()" aria-label="Close">✕</button>
-      </div>
-    </div>
-    <div class="notif-panel-body" id="notif-panel-body">
-      <!-- Alerts rendered here by JS -->
-    </div>
-    <div class="notif-panel-footer">
-      <button class="notif-view-all" onclick="closeNotifPanel();nav('detector',null)">
-        View full analysis in Detector →
-      </button>
-    </div>
-  </div>
-  <!-- Backdrop to close panel on outside click -->
-  <div id="notif-backdrop" onclick="closeNotifPanel()" style="display:none;position:fixed;inset:0;z-index:398"></div>
 
   <div class="content">
 
@@ -3126,6 +2953,17 @@ function cloudRefreshViews() {
     </div>
   </div>
 </div>
+<!-- ══════════════════ NOTIFICATIONS ══════════════════ -->
+<div id="p-notifications" class="page">
+  <div class="form-narrow">
+    <div class="sub-head">
+      <button class="sub-head-btn" onclick="nav('dashboard',null)" aria-label="Back"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
+      <div class="sub-head-title">Notification</div>
+      <button class="sub-head-btn" onclick="nav('detector',null)" aria-label="Full analysis"><i class="ti ti-chart-dots" aria-hidden="true"></i></button>
+    </div>
+    <div id="notif-list"></div>
+  </div>
+</div>
 <!-- /p-story -->
 
   </div>
@@ -3452,6 +3290,7 @@ function nav(id, el) {
   if (id==='story')      renderStory();
   if (id==='profile')    renderProfile();
   if (id==='edit-profile') renderEditProfile();
+  if (id==='notifications') renderNotifications();
   try { setMobTab(id); } catch (e) {}
   translateDom();
 }
@@ -4715,11 +4554,7 @@ function runDetector() {
   const count     = important.length;
   syncAlertBadges(count);
 
-  // If the panel is currently open, refresh its content live
-  const panel = document.getElementById('notif-panel');
-  if (panel && panel.style.display !== 'none') {
-    renderNotifPanel();
-  }
+  if (document.getElementById('p-notifications').classList.contains('active')) renderNotifications();
 
   // If already on detector page, refresh it
   if (document.getElementById('p-detector').classList.contains('active')) {
@@ -6030,112 +5865,65 @@ function syncBadges() {
 }
 
 function syncAlertBadges(count) {
+  if (USER_PROFILE.notifications === false) count = 0;
   // Desktop sidebar badge
   var nb = document.getElementById('nb-alerts');
   if (nb) { nb.textContent = count; nb.style.display = count > 0 ? '' : 'none'; }
-  // Mobile tab badge
-  var mobA = document.getElementById('mob-nb-alerts');
-  if (mobA) { mobA.textContent = count; mobA.classList.toggle('show', count > 0); }
   // Bell dot + count badge in topbar
   var dot   = document.getElementById('notif-dot');
   var badge = document.getElementById('notif-count-badge');
   if (dot)   dot.style.display   = count > 0 ? '' : 'none';
   if (badge) { badge.textContent = count; badge.style.display = count > 0 ? '' : 'none'; }
-  // Panel badge
-  var pb = document.getElementById('notif-panel-badge');
-  if (pb) pb.textContent = count + ' alert' + (count !== 1 ? 's' : '');
 }
 
-// ─── Notification panel open / close ───
-function toggleNotifPanel() {
-  var panel    = document.getElementById('notif-panel');
-  var backdrop = document.getElementById('notif-backdrop');
-  if (!panel) return;
-  if (panel.style.display === 'none') {
-    renderNotifPanel();
-    panel.style.display    = 'flex';
-    backdrop.style.display = 'block';
-    document.getElementById('notif-bell').setAttribute('aria-expanded', 'true');
-  } else {
-    closeNotifPanel();
-  }
+var ALERT_SEEN_KEY = 'sw_alert_seen';
+var NOTIF_ICO = { critical: 'ico-red', warning: 'ico-orange', info: 'ico-blue', positive: 'ico-green' };
+
+function alertKey(a) { return a.type + ':' + (a.cat || ''); }
+
+/** First time each alert was seen on this device (alerts themselves carry no date). */
+function alertSeenDates(alerts) {
+  var seen = {};
+  try { seen = JSON.parse(localStorage.getItem(ALERT_SEEN_KEY) || '{}'); } catch (e) {}
+  var now = Date.now(), changed = false;
+  alerts.forEach(function (a) { var k = alertKey(a); if (!seen[k]) { seen[k] = now; changed = true; } });
+  if (changed) { try { localStorage.setItem(ALERT_SEEN_KEY, JSON.stringify(seen)); } catch (e) {} }
+  return seen;
 }
 
-function closeNotifPanel() {
-  var panel    = document.getElementById('notif-panel');
-  var backdrop = document.getElementById('notif-backdrop');
-  if (panel)    panel.style.display    = 'none';
-  if (backdrop) backdrop.style.display = 'none';
-  var bell = document.getElementById('notif-bell');
-  if (bell) bell.setAttribute('aria-expanded', 'false');
+function notifGroupLabel(ts) {
+  var today = new Date(); today.setHours(0, 0, 0, 0);
+  var day = new Date(ts); day.setHours(0, 0, 0, 0);
+  var diff = Math.round((today - day) / 86400000);
+  if (diff <= 0) return t('Today');
+  if (diff === 1) return t('Yesterday');
+  return new Date(ts).toLocaleDateString(appLocale(), { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
-// Close on Escape key
-document.addEventListener('keydown', function(e) {
-  if (e.key === 'Escape') closeNotifPanel();
-});
-
-function markAllRead() {
-  cachedAlerts = [];
-  syncAlertBadges(0);
-  renderNotifPanel();
-}
-
-// ─── Render alerts inside the panel ───
-function renderNotifPanel() {
-  var body = document.getElementById('notif-panel-body');
-  if (!body) return;
-
-  var alerts = cachedAlerts || [];
-  var sevOrder = { critical: 0, warning: 1, info: 2, positive: 3 };
-  var sorted   = alerts.slice().sort(function(a, b) {
-    return (sevOrder[a.sev] || 9) - (sevOrder[b.sev] || 9);
-  });
-
-  // Update panel badge count
-  var pb = document.getElementById('notif-panel-badge');
-  if (pb) {
-    var important = alerts.filter(function(a) { return a.sev === 'critical' || a.sev === 'warning'; }).length;
-    pb.textContent = important + ' alert' + (important !== 1 ? 's' : '');
-  }
-
-  if (!sorted.length) {
-    body.innerHTML =
-      '<div class="notif-empty">'
-      + '<div class="notif-empty-icon">✅</div>'
-      + '<div class="notif-empty-title">All clear!</div>'
-      + '<div class="notif-empty-desc">Your spending looks healthy. No alerts right now — keep it up!</div>'
-      + '</div>';
+function renderNotifications() {
+  var alerts = (cachedAlerts && cachedAlerts.length) ? cachedAlerts : analyzeSpending();
+  var list = document.getElementById('notif-list');
+  if (!alerts.length) {
+    list.innerHTML = '<div class="set-list" style="padding:28px 16px;text-align:center">'
+      + '<div style="font-size:28px">✅</div>'
+      + '<div style="font-weight:700;margin-top:6px">' + t('All clear!') + '</div>'
+      + '<div style="color:var(--text2);font-size:12.5px;margin-top:4px">' + t('Your spending looks healthy. No alerts right now — keep it up!') + '</div></div>';
     return;
   }
-
-  var colMap = {
-    critical: { bg: 'rgba(255,107,107,.15)',  color: 'var(--red)',    pill: 'background:var(--red-bg);color:var(--red);border:1px solid var(--red-bd)' },
-    warning:  { bg: 'rgba(255,169,77,.15)',   color: 'var(--amber)',  pill: 'background:var(--amber-bg);color:var(--amber);border:1px solid var(--amber-bd)' },
-    info:     { bg: 'rgba(116,185,255,.15)',  color: 'var(--blue)',   pill: 'background:var(--blue-bg);color:var(--blue);border:1px solid var(--blue-bd)' },
-    positive: { bg: 'rgba(255,221,51,.15)',    color: 'var(--accent-text)', pill: 'background:var(--accent-bg);color:var(--accent-text);border:1px solid var(--accent-bd)' },
-  };
-
-  var sevLabel = { critical: '🔴 Critical', warning: '🟡 Warning', info: '🔵 Info', positive: '🟢 Positive' };
-
-  body.innerHTML = sorted.map(function(a) {
-    var cm  = colMap[a.sev] || colMap.info;
-    var tags = (a.tags || []).map(function(t) {
-      return '<span class="notif-item-pill" style="' + cm.pill + '">' + t + '</span>';
-    }).join('');
-    return '<div class="notif-item sev-' + a.sev + '">'
-      + '<div class="notif-item-icon" style="background:' + cm.bg + '">' + a.icon + '</div>'
-      + '<div class="notif-item-body">'
-        + '<div class="notif-item-title">' + a.title + '</div>'
-        + '<div class="notif-item-desc">'  + a.desc  + '</div>'
-        + '<div class="notif-item-meta">'
-          + '<span class="notif-item-pill" style="' + cm.pill + '">' + (sevLabel[a.sev] || a.sev) + '</span>'
-          + tags
-        + '</div>'
-      + '</div>'
-      + '<div class="notif-item-delta" style="color:' + cm.color + '">' + a.delta + '</div>'
-      + '</div>';
-  }).join('');
+  var seen = alertSeenDates(alerts);
+  var sorted = alerts.slice().sort(function (a, b) { return seen[alertKey(b)] - seen[alertKey(a)]; });
+  var html = '', last = null;
+  sorted.forEach(function (a) {
+    var label = notifGroupLabel(seen[alertKey(a)]);
+    if (label !== last) {
+      if (last !== null) html += '</div>';
+      html += '<div class="group-title">' + label + '</div><div class="set-list">';
+      last = label;
+    }
+    html += '<div class="notif-row"><span class="set-ico ' + (NOTIF_ICO[a.sev] || 'ico-blue') + '">' + a.icon + '</span>'
+      + '<div style="min-width:0"><div class="nr-title">' + a.title + '</div><div class="nr-desc">' + a.desc + '</div></div></div>';
+  });
+  list.innerHTML = html + '</div>';
 }
 
 // ═══════════════════════════════════════
