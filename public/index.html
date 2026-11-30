@@ -2014,7 +2014,7 @@ async function _cloudSyncOnce() {
     if (prefs.categories) categories = prefs.categories;
     if (prefs.quick_add)  saveQuickAddItems(prefs.quick_add);
     if (prefs.profile) {
-      USER_PROFILE.name     = prefs.profile.name     || USER_PROFILE.name;
+      USER_PROFILE.name     = prefs.profile.name ? escHtml(unescHtml(prefs.profile.name)) : USER_PROFILE.name;
       USER_PROFILE.currency = prefs.profile.currency || USER_PROFILE.currency;
     }
     const now = localPrefs();
@@ -3350,6 +3350,8 @@ function escHtml(str) {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 }
+/** Reverse escHtml (entities → text). Used to show stored text in inputs and to normalise names from the server. */
+function unescHtml(s) { var ta = document.createElement('textarea'); ta.innerHTML = s || ''; return ta.value; }
 
 // ── money() — hoisted, uses USER_PROFILE set below ──
 function money(n) {
@@ -5958,6 +5960,8 @@ function shareStory() {
 //  MOBILE NAV — event delegation (bound after all functions defined)
 // ═══════════════════════════════════════
 function bindMobileNav() {
+  if (bindMobileNav._bound) return;
+  bindMobileNav._bound = true;
   // Bottom tab buttons
   document.querySelectorAll('.mob-tab[data-page]').forEach(function(btn) {
     btn.addEventListener('click', function() {
@@ -6550,7 +6554,7 @@ async function agDoLoginInner(email,pw){
     var res=await authSignIn(email,pw);
     if(!res.error&&res.user){
       // The cloud stores the name in the app's escaped form (see CLOUD SYNC block).
-      var uname=res.user.name||escHtml(email.split('@')[0]);
+      var uname=res.user.name?escHtml(unescHtml(res.user.name)):escHtml(email.split('@')[0]);
       await agSaveLocalAccount(uname,email,pw);
       // Switch to this cloud account's data bucket (load their existing data, not empty)
       switchToUserAccount(email, false);
