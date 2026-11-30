@@ -33,6 +33,9 @@ vercel.json               Vercel settings (FastAPI preset, headers)
 - English and French
 - ChipsMe: sales to customers and sellers, payments, debts, stock, losses,
   low-stock alerts, and a one-time import of spreadsheet history
+- Money overview: net worth across ChipsMe, a second business, savings and
+  personal money, startup-capital recovery, and a daily spending limit. Names,
+  the capital target and the limit are typed in the app (Money settings).
 
 ### Importing the ChipsMe spreadsheet
 
@@ -72,6 +75,7 @@ node --test test_loadorder.mjs
 node --test test_prefsync.mjs
 node --test test_chipsme.mjs
 node --test test_chipsme_store.mjs
+node --test test_money.mjs
 python tools/i18n_extract.py
 ```
 
