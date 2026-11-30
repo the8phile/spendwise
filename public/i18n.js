@@ -354,7 +354,7 @@ var I18N = {
     'Custom': 'Personnalisé',
     'Total categories': 'Nombre de catégories',
     'Biggest spend': 'Plus grosse dépense',
-    'Most transactions': 'Plus de transactions',
+    'Most transactions': 'Le plus de transactions',
     'Category breakdown': 'Répartition par catégorie',
     'Spend by category': 'Dépenses par catégorie',
     'Expenses only': 'Dépenses uniquement',

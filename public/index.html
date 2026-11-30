@@ -3184,7 +3184,7 @@ const DEFAULT_CATS = {
 /** Category label for display: translated only while it is still the built-in default. */
 function catLabel(id) {
   var c = catOf(id), d = DEFAULT_CATS[id];
-  return (d && c.label === d.label) ? t(c.label) : c.label;
+  return (d && unescHtml(c.label) === d.label) ? t(d.label) : c.label;
 }
 
 const EMOJIS = ['🍽','☕','🛒','🍕','🍺','🚌','🚗','✈️','🛵','🏠','💡','📱','🎬','🎮','🎵','📚','🏋','💊','🛍','👗','💼','💵','💰','⚡','🔥','🌊','🏦','🎯','🎁','🐾','🌿','🍎','🧴','🔧','📦','🧾','🌍','❤️','🤝','🎓'];
@@ -4134,7 +4134,7 @@ function renderPieChart(catSorted, total) {
   const ctx = document.getElementById('ins-pieChart').getContext('2d');
   insCharts.pieChart = new Chart(ctx,{
     type:'doughnut',
-    data:{labels,datasets:[{data,backgroundColor:colors,borderWidth:2,borderColor:'#161b27',hoverOffset:8}]},
+    data:{labels:labels.map(unescHtml),datasets:[{data,backgroundColor:colors,borderWidth:2,borderColor:'#161b27',hoverOffset:8}]},
     options:{responsive:true,maintainAspectRatio:false,cutout:'58%',
       plugins:{legend:{display:false},tooltip:{...TT,callbacks:{label:c=>c.label+': '+money(c.raw)+' ('+Math.round(c.raw/total*100)+'%)'}}}
     }
@@ -5447,7 +5447,7 @@ function renderStory() {
     } : null,
     bigTx ? {
       color:'var(--amber)', icon:'💳', label:t('Largest single transaction'),
-      value:bigTx.name + ' — ' + money(bigTx.amount),
+      value:bigTx.name + ' — ' + money(bigTx.amount), userText:true,
       desc:t('Your biggest single expense on {date}. This represents {pct}% of your monthly total.', { date: bigTx.date, pct: Math.round(bigTx.amount/total*100) }),
     } : null,
     zeroDays > 0 ? {
@@ -5468,7 +5468,7 @@ function renderStory() {
       <div class="story-beat-accent" style="background:${b.color}"></div>
       <div class="story-beat-icon">${b.icon}</div>
       <div class="story-beat-label">${b.label}</div>
-      <div class="story-beat-value" style="color:${b.color}">${b.value}</div>
+      <div class="story-beat-value" style="color:${b.color}"${b.userText?` translate="no"`:``}>${b.value}</div>
       <div class="story-beat-desc">${b.desc}</div>
     </div>`).join('');
 
@@ -5667,7 +5667,7 @@ function renderGradeCard(grade, total, totalBud, momChg, zeroDays, daysInMonth, 
     { label:t('Budget adherence'),    score:totalBud>0 ? (total<=totalBud?25:total<=totalBud*1.1?18:total<=totalBud*1.25?10:4) : 15, max:25, note:totalBud>0?(total<=totalBud?t('Under budget ✓'):t('{n}% over', { n: Math.round((total/totalBud-1)*100) })):t('No budget set') },
     { label:t('Month-over-month'),    score:momChg===null?15:momChg<=-10?25:momChg<0?20:momChg<5?15:momChg<15?10:5, max:25, note:momChg===null?t('No prev month'):(momChg<0?'▼ ':'▲ +') + t('{n}% vs last month', { n: Math.abs(Math.round(momChg)) }) },
     { label:t('No-spend discipline'),  score:Math.min(25, zeroDays*3), max:25, note:t('{n} days with $0 spend', { n: zeroDays }) },
-    { label:'Spending consistency', score:(() => { const vals=Array.from({length:daysInMonth},(_,i)=>{const ds=`${storyMonthKey(storyOffset)}-${String(i+1).padStart(2,`0`)}`;return mOut.filter(e=>e.date===ds).reduce((s,e)=>s+e.amount,0);}); const mean=vals.reduce((s,v)=>s+v,0)/vals.length; const std=Math.sqrt(vals.reduce((s,v)=>s+(v-mean)**2,0)/vals.length); const cv=mean>0?std/mean:0; return cv<0.5?25:cv<0.8?20:cv<1.2?14:cv<1.8?8:4; })(), max:25, note:t('Daily spend variance') },
+    { label:t('Spending consistency'), score:(() => { const vals=Array.from({length:daysInMonth},(_,i)=>{const ds=`${storyMonthKey(storyOffset)}-${String(i+1).padStart(2,`0`)}`;return mOut.filter(e=>e.date===ds).reduce((s,e)=>s+e.amount,0);}); const mean=vals.reduce((s,v)=>s+v,0)/vals.length; const std=Math.sqrt(vals.reduce((s,v)=>s+(v-mean)**2,0)/vals.length); const cv=mean>0?std/mean:0; return cv<0.5?25:cv<0.8?20:cv<1.2?14:cv<1.8?8:4; })(), max:25, note:t('Daily spend variance') },
   ];
   const totalScore = criteria.reduce((s,c)=>s+c.score, 0);
   el.innerHTML = `

@@ -22,8 +22,12 @@ for s in re.findall(r'(?:placeholder|title|aria-label|label)="([^"]+)"', body):
     s = html.unescape(s).strip()
     if has_words(s):
         found.add(s)
-for quote, s in re.findall(r"""\bt\(\s*(['"])((?:\.|(?!\1).)*)\1""", SRC):
-    found.add(s.replace("\'", "'").replace('\\"', '"'))
+calls = [s for _, s in re.findall(r"""\bt\(\s*(['"])((?:\\.|(?!\1).)*)\1""", SRC)]
+# both branches of t(n === 1 ? 'a' : 'b'); conditions containing quotes, commas or ")" are not matched
+for m in re.findall(r"""\bt\(\s*[^'",?)]*\?\s*(['"])((?:\\.|(?!\1).)*)\1\s*:\s*(['"])((?:\\.|(?!\3).)*)\3""", SRC):
+    calls += [m[1], m[3]]
+for s in calls:
+    found.add(s.replace("\\'", "'").replace('\\"', '"'))
 
 keys = json.loads(subprocess.check_output([
     "node", "-e",
