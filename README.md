@@ -31,6 +31,19 @@ vercel.json               Vercel settings (FastAPI preset, headers)
 - Edit Profile with a synced photo
 - Password change (Security & Password page)
 - English and French
+- ChipsMe: sales to customers and sellers, payments, debts, stock, losses,
+  low-stock alerts, and a one-time import of spreadsheet history
+
+### Importing the ChipsMe spreadsheet
+
+Run locally (needs `pip install openpyxl`), writing the output outside this
+folder because the repository is public:
+
+```
+python tools/chipsme_import.py export.xlsx C:\somewhere\chipsme-import.json --seller "Name"
+```
+
+Then in the app: ChipsMe, Import, choose the file, check the names, confirm.
 
 ### Environment variables (Vercel project settings)
 
@@ -57,6 +70,8 @@ python -m pytest -q
 node --test test_i18n.mjs
 node --test test_loadorder.mjs
 node --test test_prefsync.mjs
+node --test test_chipsme.mjs
+node --test test_chipsme_store.mjs
 python tools/i18n_extract.py
 ```
 

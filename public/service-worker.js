@@ -1,5 +1,5 @@
-const CACHE = 'spendwise-v3';
-const PRECACHE = ['/', '/index.html', '/manifest.json', '/i18n.js'];
+const CACHE = 'spendwise-v4';
+const PRECACHE = ['/', '/index.html', '/manifest.json', '/i18n.js', '/chipsme.js', '/chipsme-store.js', '/chipsme-ui.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(PRECACHE)).then(() => self.skipWaiting()));

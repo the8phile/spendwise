@@ -86,6 +86,9 @@ def test_login_and_logout():
     ("get", "/api/expenses"), ("put", "/api/expenses"), ("delete", "/api/expenses/1"),
     ("get", "/api/prefs"), ("put", "/api/prefs/profile"), ("post", "/api/receipt"),
     ("post", "/api/auth/logout"), ("post", "/api/auth/password"),
+    ("get", "/api/ledger"), ("put", "/api/ledger"), ("delete", "/api/ledger/1"),
+    ("get", "/api/contacts"), ("put", "/api/contacts"), ("delete", "/api/contacts/1"),
+    ("get", "/api/products"), ("put", "/api/products"),
 ])
 @pytest.mark.parametrize("headers", [{}, {"Authorization": "Bearer nope"}, {"Authorization": "Basic x"}])
 def test_protected_routes_reject_missing_or_bad_tokens(method, path, headers):
@@ -243,3 +246,60 @@ def test_receipt_refusal_is_422(token, monkeypatch):
     fake = SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(create=lambda **_: refused)))
     monkeypatch.setattr(srv.anthropic, "Anthropic", lambda: fake)
     assert client.post("/api/receipt", headers=auth(token), json=RECEIPT).status_code == 422
+
+
+# ── ChipsMe ──────────────────────────────────────────────────────────────────
+
+CONTACT = {"contact_id": "c1", "name": "Buyer One", "kind": "seller"}
+SALE = {"offline_id": "s1", "entry_type": "sale", "product_key": "mini", "quantity": 4.8,
+        "amount": 9600, "paid": 1000, "unit_profit": 200, "contact_id": "c1", "date": "2026-11-30"}
+PRODUCT = {"product_key": "mini", "name": "Mini", "price": 2000, "unit_profit": 200, "low_stock": 20}
+
+
+@pytest.mark.parametrize("path,row,key", [
+    ("/api/contacts", CONTACT, "contact_id"),
+    ("/api/ledger", SALE, "offline_id"),
+])
+def test_chips_upsert_delete_and_tombstone(token, path, row, key):
+    h = auth(token)
+    assert client.put(path, headers=h, json=[row]).json() == {"saved": 1}
+    assert client.get(path, headers=h).json()[0]["deleted"] is False
+    assert client.delete(f"{path}/{row[key]}", headers=h).status_code == 200
+    client.put(path, headers=h, json=[row])  # stale re-upload
+    rows = client.get(path, headers=h).json()
+    assert len(rows) == 1 and rows[0]["deleted"] is True
+    assert client.delete(f"{path}/missing", headers=h).status_code == 404
+
+
+def test_chips_products_and_values_roundtrip(token):
+    h = auth(token)
+    client.put("/api/products", headers=h, json=[PRODUCT])
+    client.put("/api/products", headers=h, json=[{**PRODUCT, "price": 2500}])
+    assert [p["price"] for p in client.get("/api/products", headers=h).json()] == [2500]
+    client.put("/api/ledger", headers=h, json=[SALE])
+    row = client.get("/api/ledger", headers=h).json()[0]
+    assert row["quantity"] == 4.8 and row["paid"] == 1000 and row["entity"] == "chipsme"
+
+
+def test_chips_rows_are_private(token):
+    client.put("/api/ledger", headers=auth(token), json=[SALE])
+    other = signup().json()["token"]
+    assert client.get("/api/ledger", headers=auth(other)).json() == []
+    assert client.delete("/api/ledger/s1", headers=auth(other)).status_code == 404
+
+
+@pytest.mark.parametrize("path,row", [
+    ("/api/ledger", {**SALE, "entry_type": "gift"}),
+    ("/api/ledger", {**SALE, "entity": "other"}),
+    ("/api/ledger", {**SALE, "quantity": -1}),
+    ("/api/ledger", {**SALE, "amount": "NaN"}),
+    ("/api/contacts", {**CONTACT, "kind": "boss"}),
+    ("/api/contacts", {**CONTACT, "name": ""}),
+    ("/api/products", {**PRODUCT, "price": -5}),
+    ("/api/ledger", {**SALE, "offline_id": "x');alert(1)//"}),
+    ("/api/ledger", {**SALE, "date": "<img src=x>"}),
+    ("/api/ledger", {**SALE, "contact_id": 'a"b'}),
+    ("/api/contacts", {**CONTACT, "contact_id": "a/b"}),
+])
+def test_chips_validation(token, path, row):
+    assert client.put(path, headers=auth(token), json=[row]).status_code == 422

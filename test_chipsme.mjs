@@ -1,0 +1,97 @@
+// Run with: node --test test_chipsme.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+const ctx = {}; vm.createContext(ctx);
+vm.runInContext(readFileSync(new URL('./public/chipsme.js', import.meta.url), 'utf8'), ctx);
+const CM = ctx.CM;
+const plain = (x) => JSON.parse(JSON.stringify(x));
+const e = (entry_type, o = {}) => ({ entry_type, product_key: '', quantity: 0, amount: 0, paid: 0,
+  unit_profit: 0, contact_id: '', date: '2026-11-10', import_id: '', ...o });
+
+const rows = [
+  e('opening_stock', { product_key: 'mini', quantity: 100 }),
+  e('opening_cash', { amount: 5000 }),
+  e('restock', { product_key: 'mini', quantity: 10 }),
+  e('sale', { product_key: 'mini', quantity: 4.8, amount: 9600, paid: 1000, unit_profit: 200, contact_id: 'a' }),
+  e('payment', { amount: 3000, contact_id: 'a' }),
+  e('loss', { product_key: 'mini', quantity: 1, amount: 2000 }),
+  e('expense', { amount: 500 }),
+  e('capital_in', { amount: 700 }),
+  e('opening_debt', { amount: 800, contact_id: 'b' }),
+  e('payment', { amount: 1000, contact_id: 'b' }),
+  e('sale', { product_key: 'mini', quantity: 10, amount: 20000, paid: 20000, unit_profit: 150,
+              contact_id: 'a', date: '2025-03-03', import_id: 'imp-1' }),
+];
+
+test('stock ignores imported sales', () => assert.equal(CM.stock(rows, 'mini'), 104.2));
+test('balances: partial payment, opening debt, credit', () =>
+  assert.deepEqual(plain(CM.balances(rows)), { a: 5600, b: -200 }));
+test('cash ignores imported sales', () => assert.equal(CM.cash(rows), 5000 + 700 + 3000 + 1000 + 1000 - 500));
+test('profit by period includes imported sales and subtracts losses', () => {
+  assert.deepEqual(plain(CM.profit(rows, '2026-11-01', '2026-11-30')), { profit: 960 - 2000, losses: 2000 });
+  assert.deepEqual(plain(CM.profit(rows, '2025-03-01', '2025-03-31')), { profit: 1500, losses: 0 });
+});
+test('stock value, owed and capital', () => {
+  const products = CM.withDefaults([]);
+  assert.equal(CM.stockValue(products, rows), 208400);
+  assert.equal(CM.totalOwed(rows), 5400);
+  assert.equal(CM.capital(products, rows), 208400 + 10200 + 5400);
+});
+test('negative stock adds no value', () =>
+  assert.equal(CM.stockValue(CM.withDefaults([]), [e('loss', { product_key: 'max', quantity: 3 })]), 0));
+test('contact stats include imported purchases', () =>
+  assert.deepEqual(plain(CM.contactStats(rows, 'a')), { packets: 14.8, spent: 29600, balance: 5600 }));
+test('defaults fill missing products and keep edits', () => {
+  const p = CM.withDefaults([{ product_key: 'mini', name: 'Mini', price: 2500, unit_profit: 200, low_stock: 5 }]);
+  assert.deepEqual(plain(p.map(x => [x.product_key, x.price])),
+    [['mini', 2500], ['max', 2000], ['peanut', 2000], ['mata', 2000]]);
+});
+test('low stock only for products that have stock records', () => {
+  const low = CM.lowStock(CM.withDefaults([]), [e('opening_stock', { product_key: 'max', quantity: 20 })]);
+  assert.deepEqual(plain(low.map(x => [x.product.product_key, x.qty])), [['max', 20]]);
+});
+
+test('money text: thousands separators are not decimals', () => {
+  for (const [text, n] of [['10,000', 10000], ['2.000', 2000], ['250 300', 250300], ['1,234.50', 1234.5],
+                           ['1.234,50', 1234.5], ['500', 500], ['2,5', 2.5], ['0', 0]]) {
+    assert.equal(CM.parseMoney(text), n, text);
+  }
+  for (const text of ['', 'abc', '1,2,3', '-5']) assert.ok(!(CM.parseMoney(text) >= 0), text);
+});
+test('packet text: comma is a decimal mark', () => {
+  assert.equal(CM.parseQty('4,8'), 4.8); assert.equal(CM.parseQty('1,000'), 1); assert.ok(Number.isNaN(CM.parseQty('')));
+});
+test('only the newest opening figure counts, even if two devices set one', () => {
+  const list = [
+    e('opening_cash', { offline_id: 'e-aaaaaaaa-1', amount: 100000 }),
+    e('opening_cash', { offline_id: 'e-bbbbbbbb-1', amount: 90000 }),
+    e('opening_stock', { offline_id: 'e-aaaaaaaa-2', product_key: 'mini', quantity: 50 }),
+    e('opening_stock', { offline_id: 'e-cccccccc-2', product_key: 'mini', quantity: 40 }),
+    e('opening_stock', { offline_id: 'e-aaaaaaaa-3', product_key: 'max', quantity: 7 }),
+  ];
+  assert.equal(CM.cash(list), 90000); assert.equal(CM.stock(list, 'mini'), 40); assert.equal(CM.stock(list, 'max'), 7);
+});
+
+// ── History import ──
+const file = { version: 1, total_owed: 700, skipped: 0,
+  contacts: [{ key: 'ana', name: 'Ana', kind: 'customer' }, { key: 'anna', name: 'Anna <b>', kind: 'customer' }],
+  sales: [{ contact_key: 'anna', product_key: 'mini', quantity: 2, amount: 4000, unit_profit: 150, date: '2025-03-03' }],
+  debts: [{ contact_key: 'ana', amount: 700, date: '', note: 'x', flagged: false }] };
+const esc = s => String(s).replace(/</g, '&lt;');
+
+test('import: merged names, paid sales, debts, no effect on stock or cash', () => {
+  const r = CM.buildImport(file, { merge: { anna: 'ana' }, kind: { ana: 'seller' } }, 'imp-9', esc);
+  assert.equal(r.contacts.length, 1); assert.equal(r.contacts[0].kind, 'seller');
+  assert.deepEqual(plain(r.entries.map(e => [e.entry_type, e.amount, e.paid, e.import_id, e.contact_id === r.contacts[0].contact_id])),
+    [['sale', 4000, 4000, 'imp-9', true], ['opening_debt', 700, 0, 'imp-9', true]]);
+  assert.equal(CM.stock(r.entries, 'mini'), 0); assert.equal(CM.cash(r.entries), 0); assert.equal(CM.totalOwed(r.entries), 700);
+});
+test('import escapes names and rejects bad files', () => {
+  assert.equal(CM.buildImport(file, {}, 'imp-1', esc).contacts[1].name, 'Anna &lt;b>');
+  assert.throws(() => CM.buildImport({ version: 2 }, {}, 'i', esc));
+  assert.throws(() => CM.buildImport({ ...file, debts: [{ contact_key: 'nobody', amount: 1 }] }, {}, 'i', esc));
+  assert.throws(() => CM.buildImport({ ...file, debts: [{ contact_key: 'ana', amount: -1 }] }, {}, 'i', esc));
+});

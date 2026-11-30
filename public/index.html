@@ -1336,6 +1336,9 @@ button,input,select,textarea{font-family:'Plus Jakarta Sans',sans-serif;transiti
 .seg button.active{background:var(--bg2);color:var(--text1);box-shadow:var(--shadow)}
 .search-pill{display:flex;align-items:center;gap:8px;background:var(--bg2);border-radius:999px;padding:10px 16px;margin-bottom:12px;box-shadow:var(--shadow);color:var(--text3)}
 .search-pill input{flex:1;border:none;background:none;outline:none;font:inherit;color:var(--text1)}
+.cm-form{display:flex;flex-direction:column;gap:8px}
+.set-row.cm-person{flex-wrap:wrap;cursor:default}
+.cm-person select{width:auto;max-width:48%}
 
 @media(max-width:768px){
   [data-theme] .mobile-nav{border:none;box-shadow:var(--shadow);border-radius:24px}
@@ -1704,6 +1707,9 @@ body.is-offline { margin-top: 40px; }
 </style>
 
 <script src="i18n.js"></script>
+<script src="chipsme.js"></script>
+<script src="chipsme-store.js"></script>
+<script src="chipsme-ui.js"></script>
 <!-- ═══ CLOUD SYNC: SpendWise API (app.py on Vercel, Neon Postgres) ═══ -->
 <script>
 // Every cloud call goes to the same-origin /api routes served by app.py.
@@ -1986,10 +1992,12 @@ async function _cloudSyncOnce() {
 
 /** Re-render after a sync changed data under the open page. */
 function cloudRefreshViews() {
+  if (typeof cmSync === 'function') cmSync();   // ChipsMe records sync on the same triggers
   [updateGreeting, syncBadges, runDetector, invalidatePlanner, renderQuickAdd]
     .forEach(function(fn) { try { fn(); } catch (e) {} });
   var active = document.querySelector('.page.active');
-  if (active && (active.id === 'p-edit-profile' || active.id === 'p-security')) translateDom();   // don't wipe in-progress input
+  var forms = ['p-edit-profile', 'p-security', 'p-chips-sale', 'p-chips-contact', 'p-chips-stock', 'p-chips-import'];
+  if (active && forms.indexOf(active.id) >= 0) translateDom();   // don't wipe in-progress input
   else if (active) { try { nav(active.id.slice(2), null); } catch (e) {} }   // re-render + translate
 }
 </script>
@@ -2047,6 +2055,7 @@ function cloudRefreshViews() {
     <a class="nav-item" onclick="nav('detector',this)"><div class="ni"><i class="ti ti-brain" aria-hidden="true"></i></div>Detector<span class="nav-badge" id="nb-alerts" style="background:var(--red)">0</span></a>
     <a class="nav-item" onclick="nav('planner',this)"><div class="ni"><i class="ti ti-map-2" aria-hidden="true"></i></div>Saving Plan</a>
     <a class="nav-item" onclick="nav('story',this)"><div class="ni"><i class="ti ti-book-2" aria-hidden="true"></i></div>Monthly Story</a>
+    <div class="nav-section">Business</div><a class="nav-item" onclick="nav('chips',this)"><div class="ni"><i class="ti ti-package" aria-hidden="true"></i></div>ChipsMe</a>
     <div class="nav-section">Account</div><a class="nav-item" onclick="nav('profile',this)"><div class="ni"><i class="ti ti-user" aria-hidden="true"></i></div>Profile</a>
   </nav>
   <div class="sidebar-footer">
@@ -2138,6 +2147,7 @@ function cloudRefreshViews() {
         <button class="quick-btn" onclick="nav('add',null);openReceiptScanner()"><i class="ti ti-scan" aria-hidden="true"></i>Scan receipt</button>
         <button class="quick-btn" onclick="nav('add',null);openMomoParser()"><i class="ti ti-device-mobile-message" aria-hidden="true"></i>MoMo SMS</button>
       </div>
+      <div class="set-list"><button class="set-row" onclick="nav('chips',null)"><span class="set-ico ico-yellow"><i class="ti ti-package" aria-hidden="true"></i></span>ChipsMe<i class="ti ti-chevron-right" aria-hidden="true"></i></button></div>
       <div class="g21">
         <div class="card">
           <div class="card-head"><div><div class="card-title">Weekly Spending</div><div class="card-sub">Last 7 days</div></div><span class="chip chip-muted">This Week</span></div>
@@ -3023,6 +3033,7 @@ function cloudRefreshViews() {
     </div>
     <div class="group-title">Your money</div>
     <div class="set-list">
+      <button class="set-row" onclick="nav('chips',null)"><span class="set-ico ico-yellow"><i class="ti ti-package" aria-hidden="true"></i></span>ChipsMe<i class="ti ti-chevron-right" aria-hidden="true"></i></button>
       <button class="set-row" onclick="nav('expenses',null)"><span class="set-ico ico-green"><i class="ti ti-arrows-exchange" aria-hidden="true"></i></span>Transactions<i class="ti ti-chevron-right" aria-hidden="true"></i></button>
       <button class="set-row" onclick="nav('categories',null)"><span class="set-ico ico-orange"><i class="ti ti-tag" aria-hidden="true"></i></span>Categories<i class="ti ti-chevron-right" aria-hidden="true"></i></button>
       <button class="set-row" onclick="nav('budgets',null)"><span class="set-ico ico-yellow"><i class="ti ti-target-arrow" aria-hidden="true"></i></span>Budgets<i class="ti ti-chevron-right" aria-hidden="true"></i></button>
@@ -3102,6 +3113,14 @@ function cloudRefreshViews() {
     <div class="set-list" id="lang-list"></div>
   </div>
 </div>
+<!-- ══════════════════ CHIPSME ══════════════════ -->
+<div id="p-chips" class="page"><div class="form-narrow" id="cm-home"></div></div>
+<div id="p-chips-sale" class="page"><div class="form-narrow" id="cm-sale"></div></div>
+<div id="p-chips-contacts" class="page"><div class="form-narrow" id="cm-contacts"></div></div>
+<div id="p-chips-contact" class="page"><div class="form-narrow" id="cm-contact"></div></div>
+<div id="p-chips-stock" class="page"><div class="form-narrow" id="cm-stock"></div></div>
+<div id="p-chips-history" class="page"><div class="form-narrow" id="cm-history"></div></div>
+<div id="p-chips-import" class="page"><div class="form-narrow" id="cm-import"></div></div>
 <!-- /p-story -->
 
   </div>
@@ -3413,6 +3432,13 @@ const PINFO = {
   notifications:  {title:'Notifications',       sub:'Spending alerts and budget warnings'},
   security:       {title:'Security & Password', sub:'Keep your account safe'},
   language:       {title:'Language',            sub:'Choose the app language'},
+  chips:            {title:'ChipsMe',             sub:'Sales, debts and stock'},
+  'chips-sale':     {title:'New sale',            sub:'Record packets sold'},
+  'chips-contacts': {title:'Customers & sellers', sub:'Who owes what'},
+  'chips-contact':  {title:'Person',              sub:'Purchases and payments'},
+  'chips-stock':    {title:'Stock',               sub:'Packets on hand'},
+  'chips-history':  {title:'History',             sub:'All ChipsMe records'},
+  'chips-import':   {title:'Import',              sub:'Bring in your spreadsheet history'},
 };
 
 function nav(id, el) {
@@ -3422,7 +3448,7 @@ function nav(id, el) {
   document.getElementById('p-' + id).classList.add('active');
   if (el) el.classList.add('active');
   else {
-    const order = ['dashboard','expenses','add','categories','budgets','insights','detector','planner','story','profile'];
+    const order = ['dashboard','expenses','add','categories','budgets','insights','detector','planner','story','chips','profile'];
     document.querySelectorAll('.nav-item')[order.indexOf(id)]?.classList.add('active');
   }
   document.getElementById('pt').textContent = t(PINFO[id].title);
@@ -3442,6 +3468,7 @@ function nav(id, el) {
   if (id==='notifications') renderNotifications();
   if (id==='security') renderSecurity();
   if (id==='language') renderLanguage();
+  if (id.indexOf('chips') === 0 && typeof cmRender === 'function') cmRender(id);
   try { setMobTab(id); } catch (e) {}
   translateDom();
 }
@@ -4508,7 +4535,7 @@ function sumCatIn(exList, cat, dates) {
 /* ── Core analysis engine — returns array of alert objects ── */
 function analyzeSpending() {
   const out   = expenses.filter(e=>e.type==='out');
-  if (out.length < 2) return [];
+  if (out.length < 2) return typeof cmAlerts === 'function' ? cmAlerts() : [];
   const alerts = [];
 
   const thisWeek  = dateRange(6, 0);
@@ -4711,13 +4738,15 @@ function analyzeSpending() {
     });
   }
 
+  if (typeof cmAlerts === 'function') alerts.push.apply(alerts, cmAlerts());   // ChipsMe low stock
+
   return alerts;
 }
 
 /* ── Compute health score 0–100 ── */
 function computeScore(alerts) {
   let score = 100;
-  alerts.forEach(a => {
+  alerts.filter(a => a.type !== 'chips-stock').forEach(a => {   // business stock isn't personal spending
     if (a.sev==='critical') score -= 18;
     else if (a.sev==='warning') score -= 8;
     else if (a.sev==='info') score -= 2;
@@ -6410,7 +6439,8 @@ function saveEditProfile() {
   nav('profile', null);
 }
 
-var PROFILE_PAGES = ['profile', 'edit-profile', 'security', 'language', 'categories', 'budgets', 'planner', 'story', 'detector'];
+var PROFILE_PAGES = ['profile', 'edit-profile', 'security', 'language', 'categories', 'budgets', 'planner', 'story', 'detector',
+  'chips', 'chips-sale', 'chips-contacts', 'chips-contact', 'chips-stock', 'chips-history', 'chips-import'];
 
 document.getElementById('f-date').value = today();
 syncBadges();

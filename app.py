@@ -86,6 +86,21 @@ SCHEMA = [
         value TEXT NOT NULL,
         updated_at TEXT NOT NULL,
         PRIMARY KEY (user_id, key))""",
+    """CREATE TABLE IF NOT EXISTS products (
+        user_id TEXT NOT NULL, product_key TEXT NOT NULL, name TEXT,
+        price DOUBLE PRECISION, unit_profit DOUBLE PRECISION, low_stock DOUBLE PRECISION,
+        deleted INTEGER DEFAULT 0, updated_at TEXT NOT NULL,
+        PRIMARY KEY (user_id, product_key))""",
+    """CREATE TABLE IF NOT EXISTS contacts (
+        user_id TEXT NOT NULL, contact_id TEXT NOT NULL, name TEXT, kind TEXT, phone TEXT,
+        quarter TEXT, deleted INTEGER DEFAULT 0, updated_at TEXT NOT NULL,
+        PRIMARY KEY (user_id, contact_id))""",
+    """CREATE TABLE IF NOT EXISTS ledger_entries (
+        user_id TEXT NOT NULL, offline_id TEXT NOT NULL, entity TEXT, entry_type TEXT,
+        product_key TEXT, quantity DOUBLE PRECISION, amount DOUBLE PRECISION,
+        paid DOUBLE PRECISION, unit_profit DOUBLE PRECISION, contact_id TEXT, note TEXT,
+        date TEXT, import_id TEXT, deleted INTEGER DEFAULT 0, updated_at TEXT NOT NULL,
+        PRIMARY KEY (user_id, offline_id))""",
 ]
 
 engine = make_engine(db_url())
@@ -346,6 +361,97 @@ def put_pref(key: Literal["profile", "categories", "quick_add"],
             {"u": user["id"], "k": key, "v": raw, "t": now()},
         )
     return {"key": key, "value": value}
+
+
+# ── ChipsMe business records (storage only; the app computes every total) ────
+
+Num = Annotated[float, Field(ge=0, allow_inf_nan=False)]
+# Ids end up in URLs and in the app's markup, so only plain characters are allowed.
+Key = Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")]
+Ref = Annotated[str, Field(max_length=64, pattern=r"^[A-Za-z0-9_-]*$")]
+
+
+class ProductIn(BaseModel):
+    product_key: Key
+    name: str = Field(min_length=1, max_length=200)
+    price: Num = 2000
+    unit_profit: Num = 0
+    low_stock: Num = 20
+
+
+class ContactIn(BaseModel):
+    contact_id: Key
+    name: str = Field(min_length=1, max_length=1000)
+    kind: Literal["customer", "seller"] = "customer"
+    phone: str = Field("", max_length=256)   # stored HTML-escaped, so longer than typed
+    quarter: str = Field("", max_length=1000)
+
+
+class EntryIn(BaseModel):
+    offline_id: Key
+    entity: Literal["chipsme"] = "chipsme"
+    entry_type: Literal["sale", "payment", "restock", "loss", "expense", "capital_in",
+                        "opening_stock", "opening_cash", "opening_debt"]
+    product_key: Ref = ""
+    quantity: Num = 0
+    amount: Num = 0
+    paid: Num = 0
+    unit_profit: Num = 0
+    contact_id: Ref = ""
+    note: str = Field("", max_length=5000)
+    date: str = Field("", pattern=r"^(\d{4}-\d{2}-\d{2})?$")
+    import_id: Ref = ""
+
+
+def chips_routes(path: str, table: str, key: str, model: type[BaseModel], deletable: bool):
+    """List / bulk upsert / tombstone for one table. Table and column names are
+    constants from this file, never from the request."""
+    cols = list(model.model_fields)
+    upsert = text(
+        f"INSERT INTO {table} (user_id, {', '.join(cols)}, deleted, updated_at) "
+        f"VALUES (:user_id, {', '.join(':' + c for c in cols)}, 0, :updated_at) "
+        f"ON CONFLICT (user_id, {key}) DO UPDATE SET "
+        + ", ".join(f"{c} = excluded.{c}" for c in cols if c != key)
+        + f", updated_at = excluded.updated_at WHERE {table}.deleted = 0"
+    )
+
+    def list_rows(user: User):
+        with engine.connect() as conn:
+            rows = conn.execute(
+                text(f"SELECT {', '.join(cols)}, deleted, updated_at FROM {table} WHERE user_id = :u"),
+                {"u": user["id"]},
+            ).mappings().all()
+        return [{**r, "deleted": bool(r["deleted"])} for r in rows]
+
+    def put_rows(items: Annotated[list[model], Body(max_length=5000)], user: User):
+        if items:
+            stamp = now()
+            with engine.begin() as conn:
+                conn.execute(upsert, [{**i.model_dump(), "user_id": user["id"], "updated_at": stamp}
+                                      for i in items])
+        return {"saved": len(items)}
+
+    app.get(path, name=f"list_{table}")(list_rows)
+    app.put(path, name=f"put_{table}")(put_rows)
+
+    if deletable:
+        def delete_row(row_id: str, user: User):
+            with engine.begin() as conn:
+                found = conn.execute(
+                    text(f"UPDATE {table} SET deleted = 1, updated_at = :t "
+                         f"WHERE user_id = :u AND {key} = :k"),
+                    {"t": now(), "u": user["id"], "k": row_id},
+                ).rowcount
+            if not found:
+                raise HTTPException(404, "Record not found")
+            return {"deleted": row_id}
+
+        app.delete(path + "/{row_id}", name=f"delete_{table}")(delete_row)
+
+
+chips_routes("/api/products", "products", "product_key", ProductIn, deletable=False)
+chips_routes("/api/contacts", "contacts", "contact_id", ContactIn, deletable=True)
+chips_routes("/api/ledger", "ledger_entries", "offline_id", EntryIn, deletable=True)
 
 
 # ── Receipt scanner ──────────────────────────────────────────────────────────

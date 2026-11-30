@@ -1,0 +1,147 @@
+/* ChipsMe calculations. Pure functions over non-deleted records; nothing is stored. */
+var CM = (function () {
+  var DEFAULT_PRODUCTS = [
+    { product_key: 'mini',   name: 'ChipsMe Mini', price: 2000, unit_profit: 200, low_stock: 20 },
+    { product_key: 'max',    name: 'ChipsMe Max',  price: 2000, unit_profit: 250, low_stock: 20 },
+    { product_key: 'peanut', name: 'Peanut',       price: 2000, unit_profit: 200, low_stock: 20 },
+    { product_key: 'mata',   name: 'Mata chips',   price: 2000, unit_profit: 0,   low_stock: 20 }
+  ];
+  function round(n) { return Math.round((n + Number.EPSILON) * 100) / 100; }
+  function sum(list, f) { return round(list.reduce(function (s, x) { return s + (Number(f(x)) || 0); }, 0)); }
+  function live(e) { return !e.import_id; }
+
+  function withDefaults(products) {
+    var mine = {};
+    products.forEach(function (p) { mine[p.product_key] = p; });
+    var out = DEFAULT_PRODUCTS.map(function (d) { return mine[d.product_key] || Object.assign({}, d); });
+    products.forEach(function (p) {
+      if (!DEFAULT_PRODUCTS.some(function (d) { return d.product_key === p.product_key; })) out.push(p);
+    });
+    return out;
+  }
+  /* Typed numbers. Money: "10,000" and "2.000" are thousands. Packets: "4,8" is 4.8. */
+  function parseQty(text) {
+    var s = String(text).replace(/\s/g, '').replace(',', '.');
+    return /^(\d+(\.\d*)?|\.\d+)$/.test(s) ? Number(s) : NaN;
+  }
+  function parseMoney(text) {
+    var s = String(text).replace(/\s/g, '');
+    if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) return Number(s.replace(/,/g, ''));
+    if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) return Number(s.replace(/\./g, '').replace(',', '.'));
+    return parseQty(s);
+  }
+  /* Two devices can each set an opening figure; only the newest counts. Record ids
+   * start with their creation time, so the larger id is the newer one. */
+  function newestOpenings(entries) {
+    var newest = {};
+    function slot(e) {
+      return e.entry_type === 'opening_cash' || e.entry_type === 'opening_stock' ? e.entry_type + ':' + e.product_key : '';
+    }
+    entries.forEach(function (e) {
+      var k = slot(e);
+      if (k && (!newest[k] || String(e.offline_id || '') >= String(newest[k].offline_id || ''))) newest[k] = e;
+    });
+    return entries.filter(function (e) { var k = slot(e); return !k || newest[k] === e; });
+  }
+  function stock(entries, key) {
+    return sum(newestOpenings(entries), function (e) {
+      if (e.product_key !== key) return 0;
+      if (e.entry_type === 'opening_stock' || e.entry_type === 'restock') return e.quantity;
+      if ((e.entry_type === 'sale' && live(e)) || e.entry_type === 'loss') return -e.quantity;
+      return 0;
+    });
+  }
+  function owedChange(e) {
+    if (e.entry_type === 'sale' && live(e)) return e.amount - e.paid;
+    if (e.entry_type === 'opening_debt') return e.amount;
+    if (e.entry_type === 'payment') return -e.amount;
+    return 0;
+  }
+  function balances(entries) {
+    var out = {};
+    entries.forEach(function (e) {
+      if (!e.contact_id) return;
+      var d = owedChange(e);
+      if (d || e.contact_id in out) out[e.contact_id] = round((out[e.contact_id] || 0) + d);
+    });
+    return out;
+  }
+  function totalOwed(entries) { return sum(entries, owedChange); }
+  function cash(entries) {
+    return sum(newestOpenings(entries), function (e) {
+      if (e.entry_type === 'opening_cash' || e.entry_type === 'capital_in' || e.entry_type === 'payment') return e.amount;
+      if (e.entry_type === 'sale' && live(e)) return e.paid;
+      if (e.entry_type === 'expense') return -e.amount;
+      return 0;
+    });
+  }
+  function profit(entries, from, to) {
+    var period = entries.filter(function (e) { return e.date >= from && e.date <= to; });
+    var losses = sum(period, function (e) { return e.entry_type === 'loss' ? e.amount : 0; });
+    var gain = sum(period, function (e) { return e.entry_type === 'sale' ? e.quantity * e.unit_profit : 0; });
+    return { profit: round(gain - losses), losses: losses };
+  }
+  function stockValue(products, entries) {
+    return sum(products, function (p) { return Math.max(stock(entries, p.product_key), 0) * p.price; });
+  }
+  function capital(products, entries) {
+    return round(stockValue(products, entries) + cash(entries) + totalOwed(entries));
+  }
+  function contactStats(entries, id) {
+    var mine = entries.filter(function (e) { return e.contact_id === id; });
+    var sales = mine.filter(function (e) { return e.entry_type === 'sale'; });
+    return { packets: sum(sales, function (e) { return e.quantity; }),
+             spent: sum(sales, function (e) { return e.amount; }),
+             balance: totalOwed(mine) };
+  }
+  function lowStock(products, entries) {
+    return products.filter(function (p) {
+      return entries.some(function (e) {
+        return e.product_key === p.product_key && (e.entry_type === 'opening_stock' || e.entry_type === 'restock');
+      });
+    }).map(function (p) { return { product: p, qty: stock(entries, p.product_key) }; })
+      .filter(function (x) { return x.qty <= x.product.low_stock; });
+  }
+
+  /* Turn an import file into records. Validates everything; throws before returning
+   * anything if any part is wrong. choices = { merge: {key: targetKey}, kind: {key: kind} } */
+  function buildImport(file, choices, importId, escape) {
+    var bad = function () { throw new Error('bad import file'); };
+    if (!file || file.version !== 1 || !Array.isArray(file.contacts) || !Array.isArray(file.sales) || !Array.isArray(file.debts)) bad();
+    var merge = (choices && choices.merge) || {}, kinds = (choices && choices.kind) || {};
+    var known = new Map(file.contacts.map(function (c) { return [c.key, c]; }));
+    var ids = new Map(), contacts = [], entries = [];
+    function contactId(key) {
+      var target = merge[key] || key, c = known.get(target);
+      if (!known.has(key) || !c || !String(c.name || '').trim()) bad();
+      if (!ids.has(target)) {
+        ids.set(target, importId + '-c' + ids.size);
+        contacts.push({ contact_id: ids.get(target), name: escape(String(c.name).replace(/\u0000/g, '').slice(0, 100)),
+          kind: (kinds[target] || c.kind) === 'seller' ? 'seller' : 'customer', phone: '', quarter: '' });
+      }
+      return ids.get(target);
+    }
+    function num(v) { if (typeof v !== 'number' || !isFinite(v) || v < 0) bad(); return v; }
+    function day(v) { return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : ''; }
+    function key(v) { return String(v || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64); }
+    function add(fields) {
+      entries.push(Object.assign({ offline_id: importId + '-' + entries.length, entity: 'chipsme', product_key: '',
+        quantity: 0, amount: 0, paid: 0, unit_profit: 0, contact_id: '', note: '', date: '', import_id: importId }, fields));
+    }
+    file.contacts.forEach(function (c) { contactId(c.key); });
+    file.sales.forEach(function (s) {
+      add({ entry_type: 'sale', product_key: key(s.product_key), quantity: num(s.quantity),
+        amount: num(s.amount), paid: s.amount, unit_profit: num(s.unit_profit), contact_id: contactId(s.contact_key),
+        date: day(s.date) });
+    });
+    file.debts.forEach(function (d) {
+      add({ entry_type: 'opening_debt', amount: num(d.amount), contact_id: contactId(d.contact_key),
+        date: day(d.date), note: escape(String(d.note || '').replace(/\u0000/g, '').slice(0, 500)) });
+    });
+    return { contacts: contacts, entries: entries };
+  }
+
+  return { DEFAULT_PRODUCTS: DEFAULT_PRODUCTS, parseQty: parseQty, parseMoney: parseMoney, round: round,withDefaults: withDefaults, stock: stock,
+           balances: balances, totalOwed: totalOwed, cash: cash, profit: profit, stockValue: stockValue,
+           capital: capital, contactStats: contactStats, lowStock: lowStock, buildImport: buildImport };
+})();
