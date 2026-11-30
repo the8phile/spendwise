@@ -175,7 +175,8 @@ device works offline.
 `POST /api/auth/password`, signed in:
 
 - Body: `{"current_password": str, "new_password": str (6–256)}`.
-- Wrong current password → 401 `"Current password is wrong"`.
+- Wrong current password → 403 `"Current password is wrong"` (not 401: the client
+  treats any 401 as "session gone" and clears its token).
 - Success: new salt + PBKDF2 hash, delete every other session of the user, keep
   the current one, return 204.
 
@@ -193,8 +194,9 @@ Both fit the existing 200 KB pref limit; no schema change.
 - Static HTML: on load and on language change, a pass walks visible text nodes
   and the `placeholder`, `title` and `aria-label` attributes, and replaces exact
   dictionary matches. Originals are remembered so switching back to English works.
-- `<html lang>` follows the language. `money()` and date labels format with
-  `fr-FR` / `en-US`.
+- `<html lang>` follows the language. Date labels, month names and weekday names
+  format with `fr-FR` / `en-US`. `money()` keeps its per-currency number format
+  (FCFA already uses French digit grouping).
 - Default category and quick-add labels are translated at display time when they
   still equal the built-in English label; user-written labels are never changed.
 - Language on first load: `sw_lang` → synced profile → `navigator.language`
@@ -210,7 +212,7 @@ Both fit the existing 200 KB pref limit; no schema change.
 
 ## 7. Testing
 
-- `test_app.py`: password change — wrong current (401), success (204), old
+- `test_app.py`: password change — wrong current (403), success (204), old
   password rejected, new password accepted, other sessions revoked, current session
   still valid, validation (422).
 - Browser checks at 375×812 and 1280×800, light and dark, English and French:
