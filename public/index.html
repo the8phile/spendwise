@@ -6355,6 +6355,8 @@ async function doLogout() {
   apiSetToken('');                     // before saveProfile, so nothing more is pushed
   switchToUserAccount('');             // clean guest; this account's local data stays for offline re-login
   document.getElementById('app-layout').style.display = 'none';
+  // or the next person at this device can just press Login
+  ['li-email', 'li-pw', 'su-name', 'su-email', 'su-pw', 'su-pw2'].forEach(function (id) { document.getElementById('ag-' + id).value = ''; });
   agShowGate();
 }
 
