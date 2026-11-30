@@ -1896,7 +1896,8 @@ function cloudRefreshViews() {
   [updateGreeting, syncBadges, runDetector, invalidatePlanner, renderQuickAdd]
     .forEach(function(fn) { try { fn(); } catch (e) {} });
   var active = document.querySelector('.page.active');
-  if (active) { try { nav(active.id.slice(2), null); } catch (e) {} }   // re-render + translate
+  if (active && (active.id === 'p-edit-profile' || active.id === 'p-security')) translateDom();   // don't wipe in-progress input
+  else if (active) { try { nav(active.id.slice(2), null); } catch (e) {} }   // re-render + translate
 }
 </script>
 <nav class="mobile-nav" id="mobile-nav">
@@ -2964,6 +2965,24 @@ function cloudRefreshViews() {
     <div id="notif-list"></div>
   </div>
 </div>
+<!-- ══════════════════ SECURITY & PASSWORD ══════════════════ -->
+<div id="p-security" class="page">
+  <div class="form-narrow">
+    <div class="sub-head">
+      <button class="sub-head-btn" onclick="nav('profile',null)" aria-label="Back"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
+      <div class="sub-head-title">Security &amp; Password</div><span style="width:40px"></span>
+    </div>
+    <div class="card">
+      <div class="card-title" style="margin-bottom:14px">Change Password</div>
+      <div class="form-group" style="margin-bottom:12px"><label class="f-label" for="sec-current">Current password</label><input class="f-input" id="sec-current" type="password" autocomplete="current-password"></div>
+      <div class="form-group" style="margin-bottom:12px"><label class="f-label" for="sec-new">New password</label><input class="f-input" id="sec-new" type="password" autocomplete="new-password" placeholder="At least 6 characters"></div>
+      <div class="form-group" style="margin-bottom:16px"><label class="f-label" for="sec-confirm">Confirm new password</label><input class="f-input" id="sec-confirm" type="password" autocomplete="new-password"></div>
+      <div class="ag-error" id="sec-error"></div>
+      <div class="ag-success" id="sec-success"></div>
+      <button class="btn-primary" id="sec-btn" style="width:100%" onclick="changePassword()">Update password</button>
+    </div>
+  </div>
+</div>
 <!-- /p-story -->
 
   </div>
@@ -3291,6 +3310,7 @@ function nav(id, el) {
   if (id==='profile')    renderProfile();
   if (id==='edit-profile') renderEditProfile();
   if (id==='notifications') renderNotifications();
+  if (id==='security') renderSecurity();
   try { setMobTab(id); } catch (e) {}
   translateDom();
 }
@@ -5898,6 +5918,38 @@ function notifGroupLabel(ts) {
   if (diff <= 0) return t('Today');
   if (diff === 1) return t('Yesterday');
   return new Date(ts).toLocaleDateString(appLocale(), { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+function renderSecurity() {
+  ['sec-current', 'sec-new', 'sec-confirm'].forEach(function (id) { document.getElementById(id).value = ''; });
+  document.getElementById('sec-error').style.display = 'none';
+  document.getElementById('sec-success').style.display = 'none';
+}
+
+async function changePassword() {
+  var cur = document.getElementById('sec-current').value;
+  var pw  = document.getElementById('sec-new').value;
+  var pw2 = document.getElementById('sec-confirm').value;
+  var err = document.getElementById('sec-error'), ok = document.getElementById('sec-success');
+  err.style.display = 'none'; ok.style.display = 'none';
+  function fail(msg) { err.textContent = msg; err.style.display = 'block'; }
+  if (!cloudSignedIn() || !USER_PROFILE.accountEmail) { fail(t('Log in with an account to change your password.')); return; }
+  if (pw.length < 6) { fail(t('Password must be at least 6 characters.')); return; }
+  if (pw !== pw2) { fail(t('Passwords do not match.')); return; }
+  agSetLoading('sec-btn', true);
+  try {
+    await api('POST', '/auth/password', { current_password: cur, new_password: pw });
+    await agSaveLocalAccount(USER_PROFILE.name, USER_PROFILE.accountEmail, pw);   // offline login uses the new password
+    renderSecurity();
+    ok.textContent = t('Password updated. Your other devices have been signed out.');
+    ok.style.display = 'block';
+  } catch (e) {
+    fail(e.status === 403 ? t('Current password is wrong.')
+       : e.status ? e.message
+       : t('No internet connection. Try again when you are online.'));
+  } finally {
+    agSetLoading('sec-btn', false, t('Update password'));
+  }
 }
 
 function renderNotifications() {
