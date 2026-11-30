@@ -162,8 +162,13 @@ def test_expenses_are_private_per_user(token):
 
 
 def test_expense_validation(token):
-    bad = {**EXP, "name": "x" * 201}
-    assert client.put("/api/expenses", headers=auth(token), json=[bad]).status_code == 422
+    # Old long rows must still upload: one 422 blocks its whole 1000-row chunk.
+    limits = {"name": 1000, "note": 5000, "cat": 128, "date": 64, "freq": 64, "method": 64, "type": 32}
+    longest = {**EXP, **{field: "x" * n for field, n in limits.items()}}
+    assert client.put("/api/expenses", headers=auth(token), json=[longest]).status_code == 200
+    for field, n in limits.items():
+        bad = {**EXP, field: "x" * (n + 1)}
+        assert client.put("/api/expenses", headers=auth(token), json=[bad]).status_code == 422, field
 
 
 # ── Prefs ────────────────────────────────────────────────────────────────────

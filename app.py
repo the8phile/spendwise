@@ -240,15 +240,16 @@ class ExpenseIn(BaseModel):
     model_config = ConfigDict(coerce_numbers_to_str=True)
 
     offline_id: str = Field(min_length=1, max_length=64)
-    name: str = Field("", max_length=200)
+    # Generous: one 422 blocks a whole upload chunk, so old long rows must pass.
+    name: str = Field("", max_length=1000)
     amount: float = 0
-    date: str = Field("", max_length=32)
-    cat: str = Field("", max_length=64)
-    type: str = Field("out", max_length=16)
+    date: str = Field("", max_length=64)
+    cat: str = Field("", max_length=128)
+    type: str = Field("out", max_length=32)
     recur: bool = False
-    freq: str = Field("", max_length=32)
-    note: str = Field("", max_length=1000)
-    method: str = Field("cash", max_length=32)
+    freq: str = Field("", max_length=64)
+    note: str = Field("", max_length=5000)
+    method: str = Field("cash", max_length=64)
 
 
 ExpenseList = Annotated[list[ExpenseIn], Field(max_length=5000)]

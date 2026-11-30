@@ -1803,8 +1803,25 @@ async function cloudDeleteExpense(offlineId) {
 }
 
 // ── Prefs: profile, categories (with budgets), quick-add buttons ─────────────
-const _cloudPrefsSent = {};   // key -> JSON last saved to (or read from) the cloud
+// Kept per account in localStorage, as {key: JSON}:
+//   synced: the value last saved to (or read from) the cloud; no entry = never synced here
+//   dirty:  local changes the server has not accepted yet
+const PREF_KEYS = ['profile', 'categories', 'quick_add'];
 let _cloudPrefsTimer = null;
+
+function prefsAccount() { return (USER_PROFILE.accountEmail || '').trim().toLowerCase(); }
+function prefsState(email) {
+  const read = function(kind) {
+    try { return JSON.parse(localStorage.getItem('sw_prefs_' + kind + '_' + email)) || {}; } catch (e) { return {}; }
+  };
+  return { synced: read('synced'), dirty: read('dirty') };
+}
+function setPrefsState(email, state) {
+  try {
+    localStorage.setItem('sw_prefs_synced_' + email, JSON.stringify(state.synced));
+    localStorage.setItem('sw_prefs_dirty_' + email, JSON.stringify(state.dirty));
+  } catch (e) { console.warn('[Cloud] Could not record unsynced changes:', e.message); }
+}
 
 function localPrefs() {
   return {
@@ -1816,27 +1833,68 @@ function localPrefs() {
   };
 }
 
-/** Called by save(), saveProfile() and saveQuickAddItems(); batches edits. */
-function cloudQueuePrefs() {
+/** Called by save(), saveProfile() and saveQuickAddItems(): records the change
+ *  (also offline), then batches the upload. */
+function cloudQueuePrefs(key) {
+  const email = prefsAccount();
+  if (!email) return;                  // guests have no cloud copy
+  const state = prefsState(email);
+  const json = JSON.stringify(localPrefs()[key]);
+  if (key in state.dirty || json !== state.synced[key]) { state.dirty[key] = json; setPrefsState(email, state); }
   if (!cloudSignedIn()) return;
   clearTimeout(_cloudPrefsTimer);
   _cloudPrefsTimer = setTimeout(function() { cloudPushPrefs(); }, 1500);
 }
 
+/** Upload `keys`; by default the dirty ones, but never before this device's first
+ *  pull of a key, which would overwrite a cloud copy it has not seen. */
 async function cloudPushPrefs(keys) {
-  const prefs = localPrefs();
-  for (const key of keys || Object.keys(prefs)) {
-    const json = JSON.stringify(prefs[key]);
-    if (_cloudPrefsSent[key] === json) continue;
-    try { await api('PUT', '/prefs/' + key, prefs[key]); _cloudPrefsSent[key] = json; }
+  const email = prefsAccount();
+  if (!email || !cloudSignedIn()) return;
+  const start = prefsState(email);
+  for (const key of keys || PREF_KEYS.filter(function(k) { return k in start.dirty && k in start.synced; })) {
+    if (prefsAccount() !== email) return;
+    const value = localPrefs()[key];
+    const json = JSON.stringify(value);
+    try {
+      await api('PUT', '/prefs/' + key, value);
+      const state = prefsState(email);
+      state.synced[key] = json;
+      if (JSON.stringify(localPrefs()[key]) === json) delete state.dirty[key];   // else edited meanwhile
+      setPrefsState(email, state);
+    }
     catch (e) { console.warn('[Cloud] Saving ' + key + ' failed:', e.message); }
   }
+}
+
+function applyProfilePref(pp) {
+  USER_PROFILE.name     = pp.name ? escHtml(unescHtml(pp.name)) : USER_PROFILE.name;
+  USER_PROFILE.currency = pp.currency || USER_PROFILE.currency;
+  if (typeof pp.photo === 'string') USER_PROFILE.photo = pp.photo;
+  if (typeof pp.notifications === 'boolean') USER_PROFILE.notifications = pp.notifications;
+  if ((pp.language === 'en' || pp.language === 'fr') && pp.language !== currentLang()) {
+    setLanguage(pp.language);
+    USER_PROFILE.language = pp.language;
+  }
+}
+
+/** Profile and quick-add are not stored per account: on an account switch, put this
+ *  account's own copy back so another user's values are never uploaded as its edits. */
+function cloudRestorePrefs() {
+  const email = prefsAccount();
+  if (!email) return;
+  const state = prefsState(email);
+  const own = Object.assign({}, state.synced, state.dirty);
+  if (own.profile)   applyProfilePref(JSON.parse(own.profile));
+  if (own.quick_add) saveQuickAddItems(JSON.parse(own.quick_add));
 }
 
 // ── Full sync ────────────────────────────────────────────────────────────────
 // Order: send queued deletes, push every local expense (the server ignores rows
 // it has already deleted), then pull: drop deleted rows, add rows this device lacks.
-// Prefs: the cloud copy wins; keys the cloud doesn't have yet are uploaded.
+// Prefs: unsynced local changes win and are uploaded; otherwise the cloud copy
+// wins. Keys the cloud doesn't have yet are uploaded. On a device's first sync,
+// local-only categories are merged into the cloud's.
 // ponytail: pushes all local expenses on each sync (no change tracking); fine for
 // a few thousand rows. Track changed ids if payloads ever get large.
 let _cloudSyncing = null;
@@ -1864,24 +1922,35 @@ async function _cloudSyncOnce() {
     const added   = rows.filter(function(r) { return !r.deleted && !have.has(r.offline_id); }).map(expenseFromApi);
     expenses = kept.concat(added);
 
-    const prefs = await api('GET', '/prefs');
-    if (prefs.categories) categories = prefs.categories;
-    if (prefs.quick_add)  saveQuickAddItems(prefs.quick_add);
-    if (prefs.profile) {
-      var pp = prefs.profile;
-      USER_PROFILE.name     = pp.name ? escHtml(unescHtml(pp.name)) : USER_PROFILE.name;
-      USER_PROFILE.currency = pp.currency || USER_PROFILE.currency;
-      if (typeof pp.photo === 'string') USER_PROFILE.photo = pp.photo;
-      if (typeof pp.notifications === 'boolean') USER_PROFILE.notifications = pp.notifications;
-      if ((pp.language === 'en' || pp.language === 'fr') && pp.language !== currentLang()) {
-        setLanguage(pp.language);
-        USER_PROFILE.language = pp.language;
+    const email    = prefsAccount();
+    const wasDirty = prefsState(email).dirty;   // a push may clear these while we pull
+    const prefs    = await api('GET', '/prefs');
+    if (prefsAccount() !== email) return false;   // account switched meanwhile
+    const state    = prefsState(email);
+    const push = [], pulled = [];
+    for (const key of PREF_KEYS) {
+      const first = !(key in state.synced);
+      const cloud = prefs[key];
+      if (!cloud || (!first && (key in wasDirty || key in state.dirty))) { push.push(key); continue; }
+      if (key === 'profile')   applyProfilePref(cloud);
+      if (key === 'quick_add') saveQuickAddItems(cloud);
+      if (key === 'categories') {
+        if (first && Object.keys(categories).some(function(id) { return !(id in cloud); })) {
+          categories = Object.assign({}, categories, cloud);
+          state.synced[key] = JSON.stringify(cloud);
+          state.dirty[key]  = JSON.stringify(categories);
+          push.push(key); continue;
+        }
+        categories = cloud;
       }
+      pulled.push(key);
     }
+    // Recorded before save(), so writing the pulled values does not mark them dirty.
     const now = localPrefs();
-    Object.keys(prefs).forEach(function(k) { _cloudPrefsSent[k] = JSON.stringify(now[k]); });
+    pulled.forEach(function(k) { state.synced[k] = JSON.stringify(now[k]); delete state.dirty[k]; });
+    setPrefsState(email, state);
     save(); saveProfile();
-    await cloudPushPrefs(Object.keys(now).filter(function(k) { return !(k in prefs); }));
+    await cloudPushPrefs(push);
     console.log('[Cloud] Synced:', expenses.length, 'expense(s)');
     return true;
   } catch (e) {
@@ -3235,7 +3304,7 @@ function save() {
   // Always write to THIS user's scoped keys
   localStorage.setItem(getUserExpKey(),  JSON.stringify(expenses));
   localStorage.setItem(getUserCatKey(),  JSON.stringify(categories));
-  cloudQueuePrefs();   // categories + budgets
+  cloudQueuePrefs('categories');   // includes budgets
 }
 
 /**
@@ -3244,15 +3313,16 @@ function save() {
  * Entering guest mode, sign up, log in and log out all go through here: none may
  * clear a bucket, which can hold the only copy of someone's data.
  */
-function switchToUserAccount(email) {
+function switchToUserAccount(email, name) {
   // Save whatever the guest had (so if they go back to guest it's still there)
   save();
 
   // Now switch the active user
   USER_PROFILE.accountEmail = email || '';
-  saveProfile();
-
+  if (name) USER_PROFILE.name = name;
   loadUserData();
+  cloudRestorePrefs();   // this account's recorded profile (its name wins) and quick-add
+  saveProfile();
 
   // Write immediately to lock in the correct bucket
   save();
@@ -6179,7 +6249,7 @@ function dismissSplash() {
 
 function saveProfile() {
   localStorage.setItem('sw_profile', JSON.stringify(USER_PROFILE));
-  cloudQueuePrefs();
+  cloudQueuePrefs('profile');
 }
 /** Switch language, remember it (synced via the profile), re-translate and re-render. */
 function applyLanguage(lang) {
@@ -6522,8 +6592,8 @@ async function agDoLoginInner(email,pw){
   var local=await agVerifyLocalAccount(email,pw);
   if(local){
     // Switch to this account's isolated data bucket
-    switchToUserAccount(local.email);
-    USER_PROFILE.name=local.name;USER_PROFILE.setup=true;saveProfile();
+    switchToUserAccount(local.email,local.name);
+    USER_PROFILE.setup=true;saveProfile();
     if(cloudAvailable()){
       var r2=await authSignIn(email,pw);
       // 401 on a password that just matched the local account = no cloud account
@@ -6550,8 +6620,8 @@ async function agDoLoginInner(email,pw){
       var uname=res.user.name?escHtml(unescHtml(res.user.name)):escHtml(email.split('@')[0]);
       await agSaveLocalAccount(uname,email,pw);
       // Switch to this cloud account's data bucket (load their existing data, not empty)
-      switchToUserAccount(email);
-      USER_PROFILE.name=uname;USER_PROFILE.setup=true;saveProfile();
+      switchToUserAccount(email,uname);
+      USER_PROFILE.setup=true;saveProfile();
       await cloudSync();
       agSetLoading('ag-login-btn',false,t('Login'));
       agBootApp();toast(t('Welcome back, {name}!', { name: unescHtml(uname) }));return;
@@ -6595,7 +6665,7 @@ function loadQuickAddItems() {
 
 function saveQuickAddItems(items) {
   try { localStorage.setItem('sw_quick_add', JSON.stringify(items)); } catch(e) {}
-  cloudQueuePrefs();
+  cloudQueuePrefs('quick_add');
 }
 
 /** Built-in shortcuts are shown (and logged) in the app language until the user edits them. */
