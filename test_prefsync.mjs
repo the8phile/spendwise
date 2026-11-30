@@ -8,8 +8,8 @@ const html = readFileSync(new URL('./public/index.html', import.meta.url), 'utf8
 const syncSrc = [...html.matchAll(/<script>\n([\s\S]*?)<\/script>/g)]
   .map(m => m[1]).find(s => s.includes('function cloudQueuePrefs'));
 // The real save paths, so the test also covers how they call into the sync block.
-const appSrc = ['save', 'saveProfile', 'saveQuickAddItems', 'loadQuickAddItems', 'loadUserData', 'switchToUserAccount']
-  .map(name => html.match(new RegExp(`\\nfunction ${name}\\([\\s\\S]*?\\n\\}`))[0]).join('\n');
+const appSrc = ['save', 'saveProfile', 'saveQuickAddItems', 'loadQuickAddItems', 'loadUserData', 'switchToUserAccount', 'doLogout']
+  .map(name => html.match(new RegExp(`\\n(?:async )?function ${name}\\([\\s\\S]*?\\n\\}`))[0]).join('\n');
 
 const EMAIL = 'Ana@Example.com';
 const DIRTY = 'sw_prefs_dirty_ana@example.com';
@@ -31,6 +31,7 @@ function device({ store = new Map(), cloud = {}, email = EMAIL, online = true } 
     setTimeout: fn => timers.push(fn),
     clearTimeout: id => { if (id) timers[id - 1] = null; },
     t: s => s, toast() {}, agIsFileProtocol: () => false,
+    confirm: () => true, agShowGate() {}, document: { getElementById: () => ({ style: {} }) },
     escHtml: s => s, unescHtml: s => s,
     lang: 'en',
     DEFAULT_CATS: DEFAULTS, QA_DEFAULTS: QA, expenses: [],
@@ -43,10 +44,16 @@ function device({ store = new Map(), cloud = {}, email = EMAIL, online = true } 
   ctx.USER_PROFILE = saved ? JSON.parse(saved) : { name: 'Ana', currency: 'FCFA', accountEmail: email };
   ctx.categories = JSON.parse(store.get('cat_' + ctx.USER_PROFILE.accountEmail) || JSON.stringify(DEFAULTS));
   vm.runInContext(syncSrc + appSrc, ctx);
-  const net = { online, onPut: null };
+  // hook: runs before a request is answered; rows: the cloud's expenses per token
+  const net = { online, onPut: null, hook: null, rows: {} };
+  const calls = [];
+  const realApi = ctx.api;
   ctx.api = async (method, path, body) => {
     if (!net.online) throw new Error('offline');
-    if (method === 'GET') return path === '/prefs' ? clone(cloud) : [];
+    const token = store.get('sw_api_token');
+    calls.push(`${token} ${method} ${path}`);
+    if (net.hook) await net.hook(method, path, token);
+    if (method === 'GET') return path === '/prefs' ? clone(cloud) : clone(net.rows[token] || []);
     if (path.startsWith('/prefs/')) {
       const key = path.slice('/prefs/'.length);
       const sent = clone(body);
@@ -57,7 +64,7 @@ function device({ store = new Map(), cloud = {}, email = EMAIL, online = true } 
   };
   if (online) store.set('sw_api_token', 'tok'); else store.delete('sw_api_token');
   return {
-    ctx, store, cloud, puts, net,
+    ctx, store, cloud, puts, net, calls, realApi,
     sync: () => ctx.cloudSync(),
     flush: async () => {
       for (const fn of timers.splice(0)) if (fn) fn();
@@ -188,17 +195,11 @@ test('guests are never marked dirty', async () => {
   assert.deepEqual([...d.store.keys()].filter(k => k.startsWith('sw_prefs_')), []);
 });
 
-/** What doLogout() does to local state. */
-function logout(d) {
-  d.store.delete('sw_api_token');
-  d.ctx.switchToUserAccount('');
-  d.ctx.USER_PROFILE.name = ''; d.ctx.USER_PROFILE.photo = '';
-  d.ctx.saveProfile();
-}
+const logout = d => d.ctx.doLogout();
 
 test('logging out and back in never pushes guest values over the account', async () => {
   const d = await synced();
-  logout(d);
+  await logout(d);
   d.ctx.USER_PROFILE.currency = 'NGN'; d.ctx.saveProfile();
   d.ctx.saveQuickAddItems([{ label: 'Guest' }]);
   d.ctx.switchToUserAccount(EMAIL, 'Signup name');
@@ -216,7 +217,7 @@ test('offline profile and quick-add edits survive logout and login', async () =>
   d.net.online = false;
   d.ctx.USER_PROFILE.currency = 'KES'; d.ctx.saveProfile();
   d.ctx.saveQuickAddItems([{ label: 'Mine' }]);
-  logout(d);
+  await logout(d);
   d.ctx.saveQuickAddItems([{ label: 'Guest' }]);
   d.ctx.switchToUserAccount(EMAIL, 'Signup name');
   d.ctx.saveProfile();
@@ -227,4 +228,90 @@ test('offline profile and quick-add edits survive logout and login', async () =>
   assert.equal(d.cloud.profile.photo, 'pic');
   assert.equal(d.cloud.profile.name, 'Ana Cloud');
   assert.deepEqual(d.cloud.quick_add, [{ label: 'Mine' }]);
+});
+
+const row = id => ({ offline_id: String(id), name: 'x', amount: 1, date: '2026-01-01', cat: 'food', type: 'out', deleted: false });
+
+for (const held of ['DELETE /expenses/9', 'PUT /expenses', 'GET /expenses', 'GET /prefs']) {
+  test(`switching account while "${held}" is in flight leaks nothing into the next one`, async () => {
+    const d = await synced();
+    d.ctx.expenses = [{ id: 1 }];
+    d.ctx.save();
+    if (held.startsWith('DELETE')) d.store.set('sw_pending_deletes', '["9"]');
+    d.net.rows = { tok: [row(111)], tokB: [row(222)] };
+    let release, reached;
+    const arrived = new Promise(r => { reached = r; });
+    d.net.hook = (method, path, token) => {
+      if (token !== 'tok' || `${method} ${path}` !== held) return;
+      reached();
+      return new Promise(r => { release = r; });
+    };
+    const slow = d.sync();
+    await arrived;
+
+    await logout(d);
+    d.ctx.switchToUserAccount('b@x.com', 'Bea');
+    d.store.set('sw_api_token', 'tokB');
+    const own = d.sync();
+    assert.notEqual(own, slow, 'B was handed the sync of A');
+    assert.equal(await own, true);
+
+    const before = d.calls.length;
+    release();
+    assert.equal(await slow, false);
+    assert.deepEqual(d.calls.slice(before), []);
+    assert.deepEqual(clone(d.ctx.expenses).map(e => e.id), [222]);
+    assert.deepEqual(JSON.parse(d.store.get('exp_b@x.com')).map(e => e.id), [222]);
+  });
+}
+
+test('a late 401 for a previous session does not clear the new token', async () => {
+  const d = device();
+  let answer;
+  d.ctx.fetch = () => new Promise(r => { answer = r; });
+  const late = d.realApi('GET', '/expenses');
+  d.store.set('sw_api_token', 'tokB');
+  answer({ status: 401, ok: false, json: async () => ({}) });
+  await assert.rejects(late);
+  assert.equal(d.store.get('sw_api_token'), 'tokB');
+});
+
+for (const how of ['logout', 'guest mode', 'direct sign-up after an expired session']) {
+  test(`${how}: a new account starts clean and the old one gets its settings back`, async () => {
+    // Account A with its own settings and nothing recorded yet, as right after the upgrade.
+    const store = new Map([
+      ['sw_quick_add', JSON.stringify([{ label: 'Mine' }])],
+      ['sw_profile', JSON.stringify({ name: 'Ana', currency: 'KES', photo: 'pic', accountEmail: EMAIL })],
+    ]);
+    const first = device({ store, online: false });
+    if (how === 'logout') await logout(first);
+    if (how === 'guest mode') first.ctx.switchToUserAccount('');
+
+    const c = device({ store, cloud: {} });
+    c.ctx.switchToUserAccount('c@x.com');
+    c.ctx.USER_PROFILE.name = 'Cee'; c.ctx.saveProfile();
+    await c.sync();
+    assert.deepEqual(c.cloud.quick_add, QA);
+    assert.equal(c.cloud.profile.currency, 'FCFA');
+    assert.equal(c.cloud.profile.photo, '');
+    assert.equal(c.cloud.profile.name, 'Cee');
+    await logout(c);
+
+    const a = device({ store, cloud: {} });
+    a.ctx.switchToUserAccount(EMAIL, 'Ana');
+    await a.sync();
+    assert.deepEqual(a.cloud.quick_add, [{ label: 'Mine' }]);
+    assert.equal(a.cloud.profile.currency, 'KES');
+    assert.equal(a.cloud.profile.photo, 'pic');
+  });
+}
+
+test('logging out keeps unsynced marks and leaves the guest default settings', async () => {
+  const d = await synced();
+  d.net.online = false;
+  d.ctx.saveQuickAddItems([{ label: 'Mine' }]);
+  await logout(d);
+  assert.deepEqual(d.dirty(), ['quick_add']);
+  assert.deepEqual(clone(d.ctx.loadQuickAddItems()), QA);
+  assert.equal(d.ctx.USER_PROFILE.currency, 'FCFA');
 });

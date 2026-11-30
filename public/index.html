@@ -1726,7 +1726,8 @@ async function api(method, path, body) {
   let data = null;
   if (res.status !== 204) { try { data = await res.json(); } catch (e) {} }
   if (!res.ok) {
-    if (res.status === 401 && token) apiSetToken('');   // session gone; the next login makes a new one
+    // Session gone; the next login makes a new one. A late answer for an old session leaves it alone.
+    if (res.status === 401 && token && token === apiToken()) apiSetToken('');
     const detail = data && data.detail;
     const err = new Error(typeof detail === 'string' ? detail
       : (Array.isArray(detail) && detail[0] && detail[0].msg) || t('Server error {status}', { status: res.status }));
@@ -1878,6 +1879,16 @@ function applyProfilePref(pp) {
   }
 }
 
+/** Leaving an account: record its profile and quick-add for its next login, then
+ *  clear them so the next user does not inherit (and upload) them. */
+function cloudReleasePrefs() {
+  cloudQueuePrefs('profile');       // records what is not already; keeps unsynced marks
+  cloudQueuePrefs('quick_add');
+  USER_PROFILE.accountEmail = '';   // guest from here, so the reset marks nothing
+  USER_PROFILE.name = ''; USER_PROFILE.photo = ''; USER_PROFILE.currency = 'FCFA';
+  saveQuickAddItems(QA_DEFAULTS);
+}
+
 /** Profile and quick-add are not stored per account: on an account switch, put this
  *  account's own copy back so another user's values are never uploaded as its edits. */
 function cloudRestorePrefs() {
@@ -1897,35 +1908,41 @@ function cloudRestorePrefs() {
 // local-only categories are merged into the cloud's.
 // ponytail: pushes all local expenses on each sync (no change tracking); fine for
 // a few thousand rows. Track changed ids if payloads ever get large.
-let _cloudSyncing = null;
+const _cloudSyncing = {};   // session -> its running sync, never handed to another one
 function cloudSync() {
   if (!cloudSignedIn()) return Promise.resolve(false);
-  if (!_cloudSyncing) _cloudSyncing = _cloudSyncOnce().finally(function() { _cloudSyncing = null; });
-  return _cloudSyncing;
+  const session = prefsAccount() + ' ' + apiToken();
+  if (!_cloudSyncing[session]) _cloudSyncing[session] = _cloudSyncOnce().finally(function() { delete _cloudSyncing[session]; });
+  return _cloudSyncing[session];
 }
 
 async function _cloudSyncOnce() {
+  // Checked after every await: the app's data may by then belong to someone else.
+  const email = prefsAccount();
+  const switched = function() { return prefsAccount() !== email; };
   try {
     for (const id of pendingDeletes()) {
       try { await api('DELETE', '/expenses/' + encodeURIComponent(id)); }
       catch (e) { if (e.status !== 404) throw e; }
+      if (switched()) return false;
       setPendingDeletes(pendingDeletes().filter(function(x) { return x !== id; }));
     }
     for (let i = 0; i < expenses.length; i += 1000) {
       await api('PUT', '/expenses', expenses.slice(i, i + 1000).map(expenseToApi));
+      if (switched()) return false;
     }
 
     const rows    = await api('GET', '/expenses');
+    if (switched()) return false;
     const deleted = new Set(rows.filter(function(r) { return r.deleted; }).map(function(r) { return r.offline_id; }));
     const kept    = expenses.filter(function(e) { return !deleted.has(String(e.id)); });
     const have    = new Set(kept.map(function(e) { return String(e.id); }));
     const added   = rows.filter(function(r) { return !r.deleted && !have.has(r.offline_id); }).map(expenseFromApi);
     expenses = kept.concat(added);
 
-    const email    = prefsAccount();
     const wasDirty = prefsState(email).dirty;   // a push may clear these while we pull
     const prefs    = await api('GET', '/prefs');
-    if (prefsAccount() !== email) return false;   // account switched meanwhile
+    if (switched()) return false;
     const state    = prefsState(email);
     const push = [], pulled = [];
     for (const key of PREF_KEYS) {
@@ -1951,11 +1968,12 @@ async function _cloudSyncOnce() {
     setPrefsState(email, state);
     save(); saveProfile();
     await cloudPushPrefs(push);
+    if (switched()) return false;
     console.log('[Cloud] Synced:', expenses.length, 'expense(s)');
     return true;
   } catch (e) {
     console.warn('[Cloud] Sync failed:', e.message);
-    if (e.status === 401) toast(t('⚠️ Cloud session expired — log in again to sync.'), '⚠️');
+    if (e.status === 401 && !switched()) toast(t('⚠️ Cloud session expired — log in again to sync.'), '⚠️');
     return false;
   }
 }
@@ -3318,6 +3336,7 @@ function switchToUserAccount(email, name) {
   save();
 
   // Now switch the active user
+  if (prefsAccount() && prefsAccount() !== (email || '').trim().toLowerCase()) cloudReleasePrefs();
   USER_PROFILE.accountEmail = email || '';
   if (name) USER_PROFILE.name = name;
   loadUserData();
@@ -6327,9 +6346,7 @@ async function doLogout() {
   try { await cloudPushPrefs(); } catch (e) {}
   try { if (cloudSignedIn()) await api('POST', '/auth/logout'); } catch (e) {}
   apiSetToken('');                     // before saveProfile, so nothing more is pushed
-  switchToUserAccount('');             // guest bucket; this account's local data stays for offline re-login
-  USER_PROFILE.name = ''; USER_PROFILE.photo = '';
-  saveProfile();
+  switchToUserAccount('');             // clean guest; this account's local data stays for offline re-login
   document.getElementById('app-layout').style.display = 'none';
   agShowGate();
 }
