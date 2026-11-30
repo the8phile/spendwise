@@ -7,9 +7,12 @@ detector, a saving planner and a receipt scanner.
 
 ```
 public/index.html         the whole app (HTML, CSS, JS)
+public/i18n.js            English / French translations
 public/service-worker.js  offline cache (never caches /api)
 app.py                    FastAPI backend: accounts, sync, receipt scanner
 test_app.py               backend tests
+test_*.mjs                translation, load-order and prefs-sync tests
+tools/i18n_extract.py     lists strings missing a French translation
 vercel.json               Vercel settings (FastAPI preset, headers)
 ```
 
@@ -20,6 +23,14 @@ vercel.json               Vercel settings (FastAPI preset, headers)
   (`DATABASE_URL`). Locally, without `DATABASE_URL`, it uses a `dev.db` SQLite file.
 - The app keeps a copy of everything in the browser, so it works offline and
   syncs when the connection comes back.
+
+### Features
+
+- Accounts and sync across devices (guest mode works without an account)
+- Notifications page, grouped by day
+- Edit Profile with a synced photo
+- Password change (Security & Password page)
+- English and French
 
 ### Environment variables (Vercel project settings)
 
@@ -37,7 +48,19 @@ pip install -r requirements.txt
 uvicorn app:app --reload
 ```
 
-Open http://localhost:8000. Run the tests with `python -m pytest -q`.
+Open http://localhost:8000.
+
+Tests (the `.mjs` ones need Node; plain `node --test` does not pick them up, so name them):
+
+```
+python -m pytest -q
+node --test test_i18n.mjs
+node --test test_loadorder.mjs
+node --test test_prefsync.mjs
+python tools/i18n_extract.py
+```
+
+The last command should report `0 missing`.
 
 ## Deploy
 
