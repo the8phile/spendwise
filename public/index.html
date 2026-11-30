@@ -1489,7 +1489,7 @@ body.is-offline { margin-top: 40px; }
     bar.style.display = 'block';
     bar.className = '';
     icon.innerHTML = '<i class="ti ti-wifi-off" aria-hidden="true"></i>';
-    text.textContent = "You're offline — all features still work. Changes sync when you reconnect.";
+    text.textContent = t("You're offline — all features still work. Changes sync when you reconnect.");
     document.body.classList.add('is-offline');
   }
 
@@ -1497,12 +1497,12 @@ body.is-offline { margin-top: 40px; }
     getEls(); if(!bar) return;
     bar.className = 'syncing';
     icon.innerHTML = '<i class="ti ti-refresh" aria-hidden="true"></i>';
-    text.textContent = 'Back online — syncing your data...';
+    text.textContent = t('Back online — syncing your data...');
     document.body.classList.remove('is-offline');
     setTimeout(function() {
       bar.className = 'synced';
       icon.innerHTML = '<i class="ti ti-circle-check" aria-hidden="true"></i>';
-      text.textContent = 'All data synced successfully!';
+      text.textContent = t('All data synced successfully!');
       setTimeout(function() { if(bar) bar.style.display = 'none'; }, 2500);
     }, 1800);
   }
@@ -1729,7 +1729,7 @@ async function api(method, path, body) {
     if (res.status === 401 && token) apiSetToken('');   // session gone; the next login makes a new one
     const detail = data && data.detail;
     const err = new Error(typeof detail === 'string' ? detail
-      : (Array.isArray(detail) && detail[0] && detail[0].msg) || ('Server error ' + res.status));
+      : (Array.isArray(detail) && detail[0] && detail[0].msg) || t('Server error {status}', { status: res.status }));
     err.status = res.status;
     throw err;
   }
@@ -1745,7 +1745,7 @@ async function authCall(path, payload) {
     apiSetToken(r.token);
     return { error: null, status: 200, user: r.user };
   } catch (e) {
-    return { error: e.message || 'Could not reach the server', status: e.status, user: null };
+    return { error: e.message || t('Could not reach the server'), status: e.status, user: null };
   }
 }
 function authSignIn(email, pw)       { return authCall('/auth/login',  { email, password: pw }); }
@@ -1780,7 +1780,7 @@ async function cloudSaveExpense(exp) {
   if (!cloudSignedIn()) {
     if (!window._sw_warnedNoCloud) {
       window._sw_warnedNoCloud = true;
-      setTimeout(function(){ if (typeof toast === 'function') toast('⚠️ Not connected to cloud backup — this expense is saved on this device only.', '⚠️'); }, 400);
+      setTimeout(function(){ if (typeof toast === 'function') toast(t('⚠️ Not connected to cloud backup — this expense is saved on this device only.'), '⚠️'); }, 400);
     }
     return;
   }
@@ -1886,7 +1886,7 @@ async function _cloudSyncOnce() {
     return true;
   } catch (e) {
     console.warn('[Cloud] Sync failed:', e.message);
-    if (e.status === 401) toast('⚠️ Cloud session expired — log in again to sync.', '⚠️');
+    if (e.status === 401) toast(t('⚠️ Cloud session expired — log in again to sync.'), '⚠️');
     return false;
   }
 }
@@ -1901,7 +1901,7 @@ function cloudRefreshViews() {
 }
 </script>
 <nav class="mobile-nav" id="mobile-nav">
-  <button class="mob-tab active" id="mt-dashboard"  data-page="dashboard" aria-label="Home">
+  <button class="mob-tab active" id="mt-dashboard"  data-page="dashboard" aria-label="Dashboard">
     <span class="mob-icon"><i class="ti ti-home" aria-hidden="true"></i></span>
   </button>
   <button class="mob-tab" id="mt-insights"   data-page="insights" aria-label="Stats">
@@ -1959,7 +1959,7 @@ function cloudRefreshViews() {
   <div class="sidebar-footer">
     <div class="user-row" onclick="nav('profile',null)" style="cursor:pointer">
       <span id="sb-avatar"></span>
-      <div><div class="u-name" id="sb-name"></div><div class="u-role" id="sb-role"></div></div>
+      <div><div class="u-name" id="sb-name" translate="no"></div><div class="u-role" id="sb-role"></div></div>
     </div>
   </div>
 </aside>
@@ -3149,7 +3149,7 @@ function cloudRefreshViews() {
     <div class="color-grid" id="color-grid"></div>
     <div id="me-preview" style="display:flex;align-items:center;gap:10px;margin-top:16px;padding:12px 14px;background:var(--bg3);border-radius:var(--r)">
       <div id="me-prev-icon" style="width:38px;height:38px;border-radius:var(--r);display:flex;align-items:center;justify-content:center;font-size:20px"></div>
-      <div><div id="me-prev-name" style="font-size:13.5px;font-weight:700">—</div><div id="me-prev-group" style="font-size:11px;color:var(--text3)">—</div></div>
+      <div><div id="me-prev-name" translate="no" style="font-size:13.5px;font-weight:700">—</div><div id="me-prev-group" style="font-size:11px;color:var(--text3)">—</div></div>
     </div>
     <div style="display:flex;gap:10px;margin-top:16px">
       <button class="btn-primary" onclick="saveCatEditor()">Save category</button>
@@ -3181,6 +3181,11 @@ const DEFAULT_CATS = {
   salary:        {label:'Salary',            emoji:'💵',  color:'#00cec9', group:'income',    budget:0},
   other:         {label:'Other',             emoji:'📦',  color:'#b2bec3', group:'custom',    budget:15000},
 };
+/** Category label for display: translated only while it is still the built-in default. */
+function catLabel(id) {
+  var c = catOf(id), d = DEFAULT_CATS[id];
+  return (d && c.label === d.label) ? t(c.label) : c.label;
+}
 
 const EMOJIS = ['🍽','☕','🛒','🍕','🍺','🚌','🚗','✈️','🛵','🏠','💡','📱','🎬','🎮','🎵','📚','🏋','💊','🛍','👗','💼','💵','💰','⚡','🔥','🌊','🏦','🎯','🎁','🐾','🌿','🍎','🧴','🔧','📦','🧾','🌍','❤️','🤝','🎓'];
 
@@ -3387,7 +3392,7 @@ function addExpense() {
   const method = paymentMethod;
   const errEl  = document.getElementById('f-err');
   if (!name || isNaN(amount) || amount <= 0) {
-    errEl.textContent = '⚠ Please enter a description and a valid amount.';
+    errEl.textContent = t('⚠ Please enter a description and a valid amount.');
     errEl.style.display = 'block';
     setTimeout(() => errEl.style.display='none', 3000);
     return;
@@ -3399,7 +3404,7 @@ function addExpense() {
   invalidatePlanner();
   // ── Cloud save ──────────────────────────────────────────────────────────────
   cloudSaveExpense(expenses[expenses.length - 1]);
-  toast('Transaction saved ✓');
+  toast(t('Transaction saved ✓'));
 }
 
 function qa(name, amount, cat, type, recur, freq) {
@@ -3446,7 +3451,7 @@ function delExp(id) {
   if (activeId==='detector')   renderDetector();
   if (activeId==='story')      renderStory();
   renderDashboard();
-  toast('Deleted', '🗑️');
+  toast(t('Deleted'), '🗑️');
 }
 
 // ═══════════════════════════════════════
@@ -3461,23 +3466,23 @@ function txCard(e, showDel=true) {
     <div class="tx-icon" style="background:${bgAlpha}">${c.emoji}</div>
     <div class="tx-body">
       <div class="tx-name">
-        ${e.name}
-        ${e.recur ? `<span class="recur-badge">↻ ${e.freq}</span>` : ``}
-        ${e.method === 'momo' ? `<span class="tx-method-badge momo">MoMo</span>` : ``}
-        ${e.method === 'orange' ? `<span class="tx-method-badge orange">Orange</span>` : ``}
+        <span translate="no">${e.name}</span>
+        ${e.recur ? `<span class="recur-badge">↻ ${({daily:t('daily'),weekly:t('weekly'),monthly:t('monthly'),yearly:t('yearly')})[e.freq] || e.freq}</span>` : ``}
+        ${e.method === 'momo' ? `<span class="tx-method-badge momo" translate="no">MoMo</span>` : ``}
+        ${e.method === 'orange' ? `<span class="tx-method-badge orange" translate="no">Orange</span>` : ``}
       </div>
       <div class="tx-meta">
-        <span>${c.label}</span>
+        <span translate="no">${catLabel(e.cat)}</span>
         <span class="dot3"></span>
         <span>${e.date}</span>
-        ${e.note ? `<span class="dot3"></span><span>${e.note}</span>` : ``}
+        ${e.note ? `<span class="dot3"></span><span translate="no">${e.note}</span>` : ``}
       </div>
     </div>
     <div class="tx-right">
       <div class="tx-amount ${e.type}" style="${dir?``:`color:var(--text1)`}">${sign}${money(e.amount)}</div>
-      <div class="tx-cat-pill" style="background:${bgAlpha};color:${c.color}">${c.label}</div>
+      <div class="tx-cat-pill" style="background:${bgAlpha};color:${c.color}" translate="no">${catLabel(e.cat)}</div>
     </div>
-    ${showDel ? `<button class="del-btn" onclick="delExp(${e.id})" title="Delete">✕</button>` : ``}
+    ${showDel ? `<button class="del-btn" onclick="delExp(${e.id})" title="${t('Delete')}">✕</button>` : ``}
   </div>`;
 }
 
@@ -3518,10 +3523,10 @@ function renderDashboard() {
   if (balEl) balEl.textContent = money(Math.abs(balance));
   if (balTrend) {
     if (balance >= 0) {
-      balTrend.textContent = '▲ Net positive';
+      balTrend.textContent = t('▲ Net positive');
       balTrend.className   = 's-trend tp';
     } else {
-      balTrend.textContent = '▼ Net negative';
+      balTrend.textContent = t('▼ Net negative');
       balTrend.className   = 's-trend tn';
     }
   }
@@ -3531,9 +3536,9 @@ function renderDashboard() {
   const expNote = document.getElementById('d-exp-note');
   if (expEl)   expEl.textContent   = money(totalSpent);
   if (expNote) {
-    let noteText = mOut.length + ' transaction' + (mOut.length!==1?'s':'');
+    let noteText = t(mOut.length === 1 ? '{n} transaction' : '{n} transactions', { n: mOut.length });
     if (momPct !== null) {
-      noteText += ' · ' + (momPct >= 0 ? '▲ +' : '▼ ') + Math.abs(Math.round(momPct)) + '% vs last month';
+      noteText += ' · ' + (momPct >= 0 ? '▲ +' : '▼ ') + t('{n}% vs last month', { n: Math.abs(Math.round(momPct)) });
     }
     expNote.textContent = noteText;
     expNote.className   = 's-trend ' + (momPct === null ? 'tm' : momPct > 0 ? 'tn' : 'tp');
@@ -3544,10 +3549,10 @@ function renderDashboard() {
   const incTrend = document.getElementById('d-income-trend');
   if (incEl) incEl.textContent = totalIncome > 0 ? money(totalIncome) : money(0);
   if (incTrend) {
-    const incSrcs = [...new Set(mIn.map(e=>catOf(e.cat).label))];
+    const incSrcs = [...new Set(mIn.map(e=>unescHtml(catLabel(e.cat))))];
     incTrend.textContent = totalIncome > 0
-      ? '▲ ' + (incSrcs.length ? incSrcs.slice(0,2).join(' + ') : 'income this month')
-      : '— No income recorded';
+      ? '▲ ' + (incSrcs.length ? incSrcs.slice(0,2).join(' + ') : t('income this month'))
+      : t('— No income recorded');
     incTrend.className = 's-trend ' + (totalIncome > 0 ? 'tp' : 'tm');
   }
 
@@ -3557,10 +3562,10 @@ function renderDashboard() {
   const chip    = document.getElementById('d-bud-chip');
   if (budEl)   budEl.textContent   = totalBud > 0 ? money(left) : '—';
   if (budNote) budNote.textContent = totalBud > 0
-    ? pct + '% of ' + money(totalBud) + ' used'
-    : 'No budget set';
+    ? t('{pct}% of {total} used', { pct: pct, total: money(totalBud) })
+    : t('No budget set');
   if (chip) {
-    chip.textContent = pct>90 ? '● Over limit' : pct>70 ? '● Near limit' : '● On track';
+    chip.textContent = pct>90 ? t('● Over limit') : pct>70 ? t('● Near limit') : t('● On track');
     chip.className   = 'chip ' + (pct>90?'chip-red':pct>70?'chip-amber':'chip-green');
   }
 
@@ -3570,7 +3575,7 @@ function renderDashboard() {
     const d = new Date(now); d.setDate(now.getDate()-i);
     const ds = d.toISOString().split('T')[0];
     wData.push(+expenses.filter(e=>e.date===ds&&e.type==='out').reduce((s,e)=>s+e.amount,0).toFixed(2));
-    wLabels.push(['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][(d.getDay()+6)%7]);
+    wLabels.push([t('Mon'),t('Tue'),t('Wed'),t('Thu'),t('Fri'),t('Sat'),t('Sun')][(d.getDay()+6)%7]);
   }
   if (wChart) wChart.destroy();
   const wCtx = document.getElementById('weekChart').getContext('2d');
@@ -3605,13 +3610,13 @@ function renderDashboard() {
         +'<div class="bud-top">'
           +'<div class="bud-icon-label">'
             +'<div class="bud-icon" style="background:'+cat.color+'20">'+cat.emoji+'</div>'
-            +'<span class="bud-label">'+cat.label+'</span>'
+            +'<span class="bud-label" translate="no">'+catLabel(c)+'</span>'
           +'</div>'
           +'<span class="bud-amounts">'+money(spent)+' / '+money(bud)+'</span>'
         +'</div>'
         +'<div class="track"><div class="fill" style="width:'+p+'%;background:'+col+'"></div></div>'
         +'</div>';
-    }).join('') || '<div style="color:var(--text3);font-size:12px;padding:10px 0">Add expenses to see budget usage.</div>';
+    }).join('') || '<div style="color:var(--text3);font-size:12px;padding:10px 0">' + t('Add expenses to see budget usage.') + '</div>';
   }
 
   // ── Recent transactions ──
@@ -3619,16 +3624,16 @@ function renderDashboard() {
   const recEl  = document.getElementById('d-recent');
   if (recEl) recEl.innerHTML = recent.length
     ? recent.map(e=>txCard(e,false)).join('')
-    : '<div class="empty"><div class="empty-icon">📭</div><p style="font-size:13px">No transactions yet</p></div>';
+    : '<div class="empty"><div class="empty-icon">📭</div><p style="font-size:13px">' + t('No transactions yet') + '</p></div>';
 
   // ── Recurring ──
   const recurrings = expenses.filter(e=>e.recur && e.type==='out');
   const recurEl    = document.getElementById('d-recurring');
   const recurChip  = document.getElementById('d-recur-chip');
-  if (recurChip) recurChip.textContent = recurrings.length + ' active';
+  if (recurChip) recurChip.textContent = t('{n} active', { n: recurrings.length });
   if (recurEl) recurEl.innerHTML = recurrings.length
     ? recurrings.map(e=>txCard(e,false)).join('')
-    : '<div class="empty" style="padding:20px"><p style="font-size:13px">No recurring expenses yet</p></div>';
+    : '<div class="empty" style="padding:20px"><p style="font-size:13px">' + t('No recurring expenses yet') + '</p></div>';
 }
 
 // ═══════════════════════════════════════
@@ -3639,7 +3644,7 @@ function renderExpenses(list) {
   const sorted = [...list].sort((a,b)=>b.date.localeCompare(a.date));
   el.innerHTML = sorted.length
     ? sorted.map(e=>txCard(e,true)).join('')
-    : '<div class="empty"><div class="empty-icon">📭</div><p style="font-size:13px">No transactions found</p></div>';
+    : '<div class="empty"><div class="empty-icon">📭</div><p style="font-size:13px">' + t('No transactions found') + '</p></div>';
 }
 
 var _expCat = 'all', _expType = 'all';
@@ -3664,7 +3669,7 @@ function applyExpFilters() {
     if (_expCat === '__recurring' && !e.recur) return false;
     if (_expCat !== 'all' && _expCat !== '__recurring' && e.cat !== _expCat) return false;
     if (q) {
-      var hay = (unescHtml(e.name) + ' ' + unescHtml(e.note) + ' ' + unescHtml(catOf(e.cat).label)).toLowerCase();
+      var hay = (unescHtml(e.name) + ' ' + unescHtml(e.note) + ' ' + unescHtml(catLabel(e.cat))).toLowerCase();
       if (hay.indexOf(q) < 0) return false;
     }
     return true;
@@ -3697,7 +3702,7 @@ function renderCategories() {
   const topByTx  = Object.entries(counts).sort((a,b)=>b[1]-a[1])[0];
   document.getElementById('cs-total').textContent    = Object.keys(categories).length;
   document.getElementById('cs-biggest').textContent  = topByCat ? catOf(topByCat[0]).emoji+' '+money(topByCat[1]) : '—';
-  document.getElementById('cs-most-tx').textContent  = topByTx  ? catOf(topByTx[0]).emoji+' '+catOf(topByTx[0]).label : '—';
+  document.getElementById('cs-most-tx').textContent  = topByTx  ? catOf(topByTx[0]).emoji+' '+unescHtml(catLabel(topByTx[0])) : '—';
 
   // Donut chart
   if (cChart) cChart.destroy();
@@ -3706,7 +3711,7 @@ function renderCategories() {
     cChart = new Chart(ctx,{
       type:'doughnut',
       data:{
-        labels: sorted.map(([c])=>catOf(c).label),
+        labels: sorted.map(([c])=>unescHtml(catLabel(c))),
         datasets:[{data:sorted.map(([,v])=>+v.toFixed(2)),backgroundColor:sorted.map(([c])=>catOf(c).color),borderWidth:2,borderColor:'#161b27',hoverOffset:8}]
       },
       options:{responsive:true,maintainAspectRatio:false,cutout:'62%',
@@ -3714,7 +3719,7 @@ function renderCategories() {
       }
     });
   }
-  document.getElementById('cat-legend').innerHTML = sorted.map(([c])=>`<span class="dl-item"><span class="dl-dot" style="background:${catOf(c).color}"></span>${catOf(c).label}</span>`).join('');
+  document.getElementById('cat-legend').innerHTML = sorted.map(([c])=>`<span class="dl-item" translate="no"><span class="dl-dot" style="background:${catOf(c).color}"></span>${catLabel(c)}</span>`).join('');
 
   // Detail breakdown
   document.getElementById('cat-detail-list').innerHTML = sorted.map(([c,v])=>{
@@ -3722,15 +3727,15 @@ function renderCategories() {
     const pct = grand>0 ? Math.round(v/grand*100) : 0;
     return `<div class="cat-detail-row">
       <div class="cat-det-icon" style="background:${m.color}20">${m.emoji}</div>
-      <div class="cat-det-name">${m.label}</div>
+      <div class="cat-det-name" translate="no">${catLabel(c)}</div>
       <div class="cat-bar-wrap"><div class="cat-bar-fill" style="width:${pct}%;background:${m.color}"></div></div>
       <div class="cat-pct">${pct}%</div>
       <div class="cat-amt">${money(v)}</div>
     </div>`;
-  }).join('') || '<div class="empty"><p>No expense data yet.</p></div>';
+  }).join('') || '<div class="empty"><p>' + t('No expense data yet.') + '</p></div>';
 
   // Manage list — group by group
-  const groups = {daily:'Daily Life',lifestyle:'Lifestyle',home:'Home',income:'Income',custom:'Custom'};
+  const groups = {daily:t('Daily Life'),lifestyle:t('Lifestyle'),home:t('Home'),income:t('Income'),custom:t('Custom')};
   let html = '';
   Object.entries(groups).forEach(([gk,gl])=>{
     const cats = Object.entries(categories).filter(([,c])=>c.group===gk);
@@ -3742,16 +3747,16 @@ function renderCategories() {
       html += `<div class="cat-item">
         <div class="cat-item-icon" style="background:${c.color}20">${c.emoji}</div>
         <div class="cat-item-body">
-          <div class="cat-item-name"><span class="cat-color-swatch" style="background:${c.color}"></span>${c.label}</div>
-          <div class="cat-item-meta">${txCnt} transaction${txCnt!==1?`s`:``} · ${money(spent)} spent${c.budget?` · Budget: ${money(c.budget)}`:``}</div>
+          <div class="cat-item-name" translate="no"><span class="cat-color-swatch" style="background:${c.color}"></span>${catLabel(k)}</div>
+          <div class="cat-item-meta">${t(txCnt === 1 ? '{n} transaction' : '{n} transactions', { n: txCnt })} · ${t('{amount} spent', { amount: money(spent) })}${c.budget ? ' · ' + t('Budget: {amount}', { amount: money(c.budget) }) : ''}</div>
         </div>
         <div class="cat-item-actions">
-          <button class="btn-sm" onclick="openCatEditor('${k}')">✏️ Edit</button>
+          <button class="btn-sm" onclick="openCatEditor('${k}')">${t('✏️ Edit')}</button>
         </div>
       </div>`;
     });
   });
-  document.getElementById('cat-manage-list').innerHTML = html || '<div class="empty"><p>No categories.</p></div>';
+  document.getElementById('cat-manage-list').innerHTML = html || '<div class="empty"><p>' + t('No categories.') + '</p></div>';
 }
 
 // ═══════════════════════════════════════
@@ -3763,7 +3768,7 @@ function openCatEditor(catId) {
   selEmoji = existing ? existing.emoji : '📦';
   selColor = existing ? existing.color : '#6366F1';
 
-  document.getElementById('modal-title').textContent = catId ? 'Edit Category' : 'New Category';
+  document.getElementById('modal-title').textContent = catId ? t('Edit Category') : t('New Category');
   document.getElementById('me-name').value    = existing ? existing.label : '';
   document.getElementById('me-group').value   = existing ? existing.group : 'daily';
   document.getElementById('me-budget').value  = existing ? (existing.budget||0) : '';
@@ -3806,7 +3811,7 @@ function pickColor(el, color) {
 }
 
 function updatePreview() {
-  const name  = document.getElementById('me-name').value.trim() || 'Preview';
+  const name  = document.getElementById('me-name').value.trim() || t('Preview');
   const group = document.getElementById('me-group');
   const gl    = group.options[group.selectedIndex]?.text || '';
   const icon  = document.getElementById('me-prev-icon');
@@ -3823,19 +3828,19 @@ function saveCatEditor() {
   const name   = escHtml(rawName);
   const group  = document.getElementById('me-group').value;
   const budget = parseFloat(document.getElementById('me-budget').value)||0;
-  if (!rawName) { toast('Please enter a category name','⚠️'); return; }
+  if (!rawName) { toast(t('Please enter a category name'),'⚠️'); return; }
   const key = editingCatId || rawName.toLowerCase().replace(/[^a-z0-9]/g,'_');
   categories[key] = {label:name, emoji:selEmoji, color:selColor, group, budget};
   save(); closeCatEditor(); renderCategories(); renderBudgets(); renderDashboard();
-  toast(editingCatId ? 'Category updated' : 'Category created ✓');
+  toast(editingCatId ? t('Category updated') : t('Category created ✓'));
 }
 
 function deleteCatEditor() {
   if (!editingCatId) return;
-  if (!confirm(`Delete "${categories[editingCatId]?.label}"? Existing expenses keep this category ID.`)) return;
+  if (!confirm(t('Delete "{name}"? Existing expenses keep this category ID.', { name: unescHtml(catLabel(editingCatId)) }))) return;
   delete categories[editingCatId];
   save(); closeCatEditor(); renderCategories(); renderBudgets(); renderDashboard();
-  toast('Category deleted','🗑️');
+  toast(t('Category deleted'),'🗑️');
 }
 
 // ═══════════════════════════════════════
@@ -3851,25 +3856,25 @@ function renderBudgets() {
     const pct   = Math.min(100,Math.round(spent/c.budget*100));
     const col   = pct>90?'var(--red)':pct>70?'var(--amber)':c.color;
     const chipCls = pct>90?'chip-red':pct>70?'chip-amber':'chip-green';
-    const chipTxt = pct>90?'Over limit':pct>70?'Near limit':'On track';
+    const chipTxt = pct>90?t('Over limit'):pct>70?t('Near limit'):t('On track');
     return `<div class="bud-page-card">
       <div class="bud-pg-head">
         <div class="bud-pg-left">
           <div class="bud-pg-icon" style="background:${c.color}20">${c.emoji}</div>
-          <div><div class="bud-pg-title">${c.label}</div><div class="bud-pg-sub">${money(spent)} of ${money(c.budget)}</div></div>
+          <div><div class="bud-pg-title" translate="no">${catLabel(k)}</div><div class="bud-pg-sub">${t('{spent} of {budget}', { spent: money(spent), budget: money(c.budget) })}</div></div>
         </div>
         <span class="chip ${chipCls}">● ${chipTxt}</span>
       </div>
       <div class="track"><div class="fill" style="width:${pct}%;background:${col}"></div></div>
-      <div class="bud-pg-footer"><span>${pct}% used</span><span>${money(Math.max(0,c.budget-spent))} remaining</span></div>
+      <div class="bud-pg-footer"><span>${t('{pct}% used', { pct: pct })}</span><span>${t('{amount} remaining', { amount: money(Math.max(0,c.budget-spent)) })}</span></div>
     </div>`;
-  }).join('') || '<div class="empty"><p>No budgets set. Go to Categories to set limits.</p></div>';
+  }).join('') || '<div class="empty"><p>' + t('No budgets set. Go to Categories to set limits.') + '</p></div>';
 
   document.getElementById('bud-inputs').innerHTML = Object.entries(categories).map(([k,c])=>`
     <div class="bud-input-row">
       <div class="bud-input-label">
         <div class="bud-input-icon" style="background:${c.color}20">${c.emoji}</div>
-        ${c.label}
+        <span translate="no">${catLabel(k)}</span>
       </div>
       <input class="bud-inline" type="number" value="${c.budget||0}" min="0" step="10"
         onchange="categories['${k}'].budget=parseFloat(this.value)||0;save();renderBudgets();renderDashboard();">
@@ -3925,7 +3930,7 @@ function renderIncomeExpenseOverview() {
   for (let i = months - 1; i >= 0; i--) {
     const d  = new Date(now.getFullYear(), now.getMonth() - i, 1);
     const ym = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0');
-    labels.push(d.toLocaleDateString('en-US', { month: 'short' }));
+    labels.push(d.toLocaleDateString(appLocale(), { month: 'short' }));
     let inc = 0, exp = 0;
     expenses.forEach(e => {
       if (e.date && e.date.slice(0,7) === ym) {
@@ -3946,8 +3951,8 @@ function renderIncomeExpenseOverview() {
   insCharts.incomeExpenseChart = new Chart(canvas.getContext('2d'), {
     type:'bar',
     data:{ labels, datasets:[
-      { label:'Income',  data:incomeData,  backgroundColor:'#18181F', borderRadius:4, borderSkipped:false, maxBarThickness:16 },
-      { label:'Expense', data:expenseData, backgroundColor:'#FFDD33', borderRadius:4, borderSkipped:false, maxBarThickness:16 },
+      { label:t('Income'),  data:incomeData,  backgroundColor:'#18181F', borderRadius:4, borderSkipped:false, maxBarThickness:16 },
+      { label:t('Expense'), data:expenseData, backgroundColor:'#FFDD33', borderRadius:4, borderSkipped:false, maxBarThickness:16 },
     ]},
     options:{
       responsive:true, maintainAspectRatio:false,
@@ -3966,7 +3971,7 @@ function renderInsights() {
   renderIncomeExpenseOverview();
   const out = insFilteredOut();
   if (!out.length) {
-    document.getElementById('ins-kpi-strip').innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:32px;color:var(--text3);font-size:13px">No expenses found for this period. Add some expenses to see insights.</div>';
+    document.getElementById('ins-kpi-strip').innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:32px;color:var(--text3);font-size:13px">' + t('No expenses found for this period. Add some expenses to see insights.') + '</div>';
     ['ins-pie-legend','ins-savings-grid','ins-top-list','ins-stat-table'].forEach(id=>{ const el=document.getElementById(id); if(el) el.innerHTML=''; });
     return;
   }
@@ -3994,12 +3999,12 @@ function renderInsights() {
 
   // ── KPI STRIP ──
   const kpis = [
-    { icon:'💸', label:'Total spent',    value:money(total),     note:insPeriod?`Last ${insPeriod} days`:'All time',   noteCol:'var(--text3)' },
-    { icon:'📅', label:'Daily average',  value:money(dailyAvg),  note:`Over ${days} day${days>1?`s`:``}`,              noteCol:'var(--text3)' },
-    { icon:'📈', label:'Projected /mo',  value:money(proj30),    note:proj30>totalBud&&totalBud?`⚠ ${money(proj30-totalBud)} over budget`:'✓ Within budget', noteCol:proj30>totalBud&&totalBud?'var(--red)':'var(--accent)' },
-    { icon:'🔢', label:'Transactions',   value:out.length,        note:`${catSorted.length} categories`,                noteCol:'var(--text3)' },
-    { icon:'🔝', label:'Top category',   value:topCat?catOf(topCat[0]).emoji+' '+catOf(topCat[0]).label:'—', note:topCat?money(topCat[1])+' ('+Math.round(topCat[1]/total*100)+'%)':'', noteCol:topCat?catOf(topCat[0]).color:'var(--text3)' },
-    { icon:'📊', label:'This week',      value:money(thisWeek),  note:wowChg!==null?(wowChg>=0?`▲ +${Math.round(wowChg)}% vs last week`:`▼ ${Math.round(Math.abs(wowChg))}% vs last week`):'First week', noteCol:wowChg===null?'var(--text3)':wowChg>=0?'var(--red)':'var(--accent)' },
+    { icon:'💸', label:t('Total spent'),    value:money(total),     note:insPeriod?t('Last {n} days', { n: insPeriod }):t('All time'),   noteCol:'var(--text3)' },
+    { icon:'📅', label:t('Daily average'),  value:money(dailyAvg),  note:t(days>1 ? 'Over {n} days' : 'Over {n} day', { n: days }),              noteCol:'var(--text3)' },
+    { icon:'📈', label:t('Projected /mo'),  value:money(proj30),    note:proj30>totalBud&&totalBud?t('⚠ {amount} over budget', { amount: money(proj30-totalBud) }):t('✓ Within budget'), noteCol:proj30>totalBud&&totalBud?'var(--red)':'var(--accent)' },
+    { icon:'🔢', label:t('Transactions'),   value:out.length,        note:t('{n} categories', { n: catSorted.length }),                noteCol:'var(--text3)' },
+    { icon:'🔝', label:t('Top category'),   value:topCat?catOf(topCat[0]).emoji+' <span translate="no">'+catLabel(topCat[0])+'</span>':'—', note:topCat?money(topCat[1])+' ('+Math.round(topCat[1]/total*100)+'%)':'', noteCol:topCat?catOf(topCat[0]).color:'var(--text3)' },
+    { icon:'📊', label:t('This week'),      value:money(thisWeek),  note:wowChg!==null?(wowChg>=0?t('▲ +{n}% vs last week', { n: Math.round(wowChg) }):t('▼ {n}% vs last week', { n: Math.round(Math.abs(wowChg)) })):t('First week'), noteCol:wowChg===null?'var(--text3)':wowChg>=0?'var(--red)':'var(--accent)' },
   ];
   document.getElementById('ins-kpi-strip').innerHTML = kpis.map(k=>`
     <div class="ins-kpi">
@@ -4035,7 +4040,7 @@ function renderInsights() {
     return `<div class="top-tx-row">
       <div class="top-tx-rank ${rankClass}">${i+1}</div>
       <div class="top-tx-icon" style="background:${c.color}20">${c.emoji}</div>
-      <div style="flex:1;min-width:0"><div class="top-tx-name">${e.name}</div><div class="top-tx-meta">${c.label} · ${e.date}</div></div>
+      <div style="flex:1;min-width:0"><div class="top-tx-name" translate="no">${e.name}</div><div class="top-tx-meta"><span translate="no">${catLabel(e.cat)}</span> · ${e.date}</div></div>
       <div class="top-tx-amt">−${money(e.amount)}</div>
     </div>`;
   }).join('');
@@ -4045,21 +4050,21 @@ function renderInsights() {
   const smallest = out.reduce((a,b)=>a.amount<b.amount?a:b);
   const median = [...out].sort((a,b)=>a.amount-b.amount)[Math.floor(out.length/2)];
   document.getElementById('ins-stat-table').innerHTML = [
-    ['Period',          insPeriod?`Last ${insPeriod} days`:'All time'],
-    ['Total spent',     money(total)],
-    ['Transactions',    out.length],
-    ['Daily average',   money(dailyAvg)],
-    ['Average tx',      money(total/out.length)],
-    ['Median tx',       money(median.amount)],
-    ['Largest tx',      money(big.amount)],
-    ['Smallest tx',     money(smallest.amount)],
-    ['Recurring/mo',    money(recurTotal)],
-    ['Categories',      catSorted.length],
-    ['Projected /mo',   money(proj30)],
-    ['Budget total',    totalBud?money(totalBud):'Not set'],
+    [t('Period'),          insPeriod?t('Last {n} days', { n: insPeriod }):t('All time')],
+    [t('Total spent'),     money(total)],
+    [t('Transactions'),    out.length],
+    [t('Daily average'),   money(dailyAvg)],
+    [t('Average tx'),      money(total/out.length)],
+    [t('Median tx'),       money(median.amount)],
+    [t('Largest tx'),      money(big.amount)],
+    [t('Smallest tx'),     money(smallest.amount)],
+    [t('Recurring/mo'),    money(recurTotal)],
+    [t('Categories'),      catSorted.length],
+    [t('Projected /mo'),   money(proj30)],
+    [t('Budget total'),    totalBud?money(totalBud):t('Not set')],
   ].map(([l,v])=>`<div class="stat-row"><span class="stat-label">${l}</span><span class="stat-value">${v}</span></div>`).join('');
 
-  document.getElementById('ins-top-chip').textContent = `Top ${topTx.length}`;
+  document.getElementById('ins-top-chip').textContent = t('Top {n}', { n: topTx.length });
 }
 
 /* ── Trend line ── */
@@ -4089,12 +4094,12 @@ function renderTrendChart(out, dailyAvg) {
   grad.addColorStop(0,'rgba(255,221,51,.18)'); grad.addColorStop(1,'rgba(255,221,51,0)');
   const avgLine = insTrendView==='daily' ? Array(labels.length).fill(+dailyAvg.toFixed(2)) : null;
   const datasets = [{
-    label:'Spend', data, borderColor:'rgba(255,221,51,1)', backgroundColor:grad, fill:true,
+    label:t('Spend'), data, borderColor:'rgba(255,221,51,1)', backgroundColor:grad, fill:true,
     tension:.4, pointRadius:data.length>30?0:3, pointBackgroundColor:'rgba(255,221,51,1)',
     pointBorderColor:'#161b27', pointBorderWidth:2, borderWidth:2, order:1
   }];
   if (avgLine) datasets.push({
-    label:'Daily avg', data:avgLine, borderColor:'rgba(255,169,77,.55)', borderWidth:1.5,
+    label:t('Daily avg'), data:avgLine, borderColor:'rgba(255,169,77,.55)', borderWidth:1.5,
     borderDash:[5,4], pointRadius:0, fill:false, order:2
   });
   insCharts.trendChart = new Chart(ctx,{
@@ -4104,7 +4109,7 @@ function renderTrendChart(out, dailyAvg) {
       scales:{x:{...TICK('x'),ticks:{...TICK('x').ticks,maxTicksLimit:12}},y:{...TICK('y'),ticks:{...TICK('y').ticks,callback:v=>'$'+v},beginAtZero:true}}
     }
   });
-  document.getElementById('ins-trend-sub').textContent = insTrendView==='cumulative'?'Running total':insTrendView==='weekly'?'Weekly totals':'Daily totals';
+  document.getElementById('ins-trend-sub').textContent = insTrendView==='cumulative'?t('Running total'):insTrendView==='weekly'?t('Weekly totals'):t('Daily totals');
 }
 
 function getWeekLabel(dateStr) {
@@ -4119,10 +4124,10 @@ function getWeekLabel(dateStr) {
 function renderPieChart(catSorted, total) {
   const topN = catSorted.slice(0,6);
   const otherTotal = catSorted.slice(6).reduce((s,[,v])=>s+v,0);
-  const labels = topN.map(([c])=>catOf(c).label);
+  const labels = topN.map(([c])=>catLabel(c));
   const data   = topN.map(([,v])=>+v.toFixed(2));
   const colors = topN.map(([c])=>catOf(c).color);
-  if (otherTotal>0) { labels.push('Other'); data.push(+otherTotal.toFixed(2)); colors.push('#5a6278'); }
+  if (otherTotal>0) { labels.push(t('Other')); data.push(+otherTotal.toFixed(2)); colors.push('#5a6278'); }
 
   const ctx = document.getElementById('ins-pieChart').getContext('2d');
   insCharts.pieChart = new Chart(ctx,{
@@ -4133,7 +4138,7 @@ function renderPieChart(catSorted, total) {
     }
   });
   document.getElementById('ins-pie-legend').innerHTML = labels.map((l,i)=>`
-    <span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--text2)">
+    <span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--text2)" translate="no">
       <span style="width:8px;height:8px;border-radius:2px;background:${colors[i]};display:inline-block;flex-shrink:0"></span>${l}
     </span>`).join('');
 }
@@ -4142,16 +4147,16 @@ function renderPieChart(catSorted, total) {
 function renderWeeklyBar() {
   const usedCats = [...new Set(expenses.filter(e=>e.type==='out').map(e=>e.cat))].slice(0,6);
   const weeks    = [dateRange(27,21),dateRange(20,14),dateRange(13,7),dateRange(6,0)];
-  const wLabels  = ['3 wks ago','2 wks ago','Last week','This week'];
+  const wLabels  = [t('3 wks ago'),t('2 wks ago'),t('Last week'),t('This week')];
   const datasets = usedCats.map(cat=>{
     const c = catOf(cat);
     return {
-      label:c.label,
+      label:unescHtml(catLabel(cat)),
       data:weeks.map(w=>+sumCatIn(expenses,cat,w).toFixed(2)),
       backgroundColor:c.color+'cc', borderRadius:4, borderSkipped:false,
     };
   });
-  document.getElementById('ins-bar-chip').textContent = 'Last 4 weeks';
+  document.getElementById('ins-bar-chip').textContent = t('Last 4 weeks');
   const ctx = document.getElementById('ins-barChart').getContext('2d');
   insCharts.barChart = new Chart(ctx,{
     type:'bar', data:{labels:wLabels,datasets},
@@ -4164,7 +4169,7 @@ function renderWeeklyBar() {
 
 /* ── Day-of-week chart ── */
 function renderDowChart(out) {
-  const days   = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  const days   = [t('Sun'),t('Mon'),t('Tue'),t('Wed'),t('Thu'),t('Fri'),t('Sat')];
   const totals = Array(7).fill(0), counts = Array(7).fill(0);
   out.forEach(e=>{ const d=new Date(e.date).getDay(); totals[d]+=e.amount; counts[d]++; });
   const avgs   = totals.map((t,i)=>counts[i]>0?+(t/counts[i]).toFixed(2):0);
@@ -4174,13 +4179,13 @@ function renderDowChart(out) {
     type:'bar', data:{
       labels:days,
       datasets:[{
-        label:'Avg spend',data:avgs,
+        label:t('Avg spend'),data:avgs,
         backgroundColor:avgs.map(v=>v===Math.max(...avgs)?'rgba(255,221,51,.9)':v>maxAvg*0.7?'rgba(255,169,77,.7)':'rgba(116,185,255,.5)'),
         borderRadius:5,borderSkipped:false
       }]
     },
     options:{responsive:true,maintainAspectRatio:false,
-      plugins:{legend:{display:false},tooltip:{...TT,callbacks:{label:c=>'Avg: '+money(c.raw)+(counts[c.dataIndex]?` (${counts[c.dataIndex]} tx)`:'')}}},
+      plugins:{legend:{display:false},tooltip:{...TT,callbacks:{label:c=>t('Avg: {amount}', { amount: money(c.raw) })+(counts[c.dataIndex]?' '+t('({n} tx)', { n: counts[c.dataIndex] }):'')}}},
       scales:{x:{...TICK('x')},y:{...TICK('y'),ticks:{...TICK('y').ticks,callback:v=>'$'+v},beginAtZero:true}}
     }
   });
@@ -4198,7 +4203,7 @@ function renderMonthlyTable() {
   const monthTotals = months.map(m=>out.filter(e=>e.date.startsWith(m)).reduce((s,e)=>s+e.amount,0));
   const monthCounts = months.map(m=>out.filter(e=>e.date.startsWith(m)).length);
   const maxM = Math.max(...monthTotals,1);
-  const monthNames = months.map(m=>{ const [y,mo]=m.split('-'); return new Date(+y,+mo-1,1).toLocaleString('default',{month:'short',year:'2-digit'}); });
+  const monthNames = months.map(m=>{ const [y,mo]=m.split('-'); return new Date(+y,+mo-1,1).toLocaleString(appLocale(),{month:'short',year:'2-digit'}); });
 
   const table = document.getElementById('ins-month-table');
   const rows = months.map((m,i)=>{
@@ -4207,7 +4212,7 @@ function renderMonthlyTable() {
     const pct    = Math.round((monthTotals[i]/maxM)*100);
     const isNow  = m === months[months.length-1];
     const rowBg  = isNow ? 'background:rgba(255,221,51,.03)' : '';
-    const nowTag = isNow ? ' <span style="font-size:9px;color:var(--accent-text);font-weight:700;margin-left:4px">NOW</span>' : '';
+    const nowTag = isNow ? ' <span style="font-size:9px;color:var(--accent-text);font-weight:700;margin-left:4px">' + t('NOW') + '</span>' : '';
     const spent  = monthTotals[i]>0 ? money(monthTotals[i]) : '—';
     const avg    = monthCounts[i]>0 ? money(monthTotals[i]/monthCounts[i]) : '—';
     const barBg  = isNow ? 'var(--accent)' : 'rgba(116,185,255,.5)';
@@ -4226,12 +4231,12 @@ function renderMonthlyTable() {
       +'</tr>';
   }).join('');
   table.innerHTML = '<thead><tr>'
-    +'<th class="ins-table-head">Month</th>'
-    +'<th class="ins-table-head" style="text-align:right">Spent</th>'
-    +'<th class="ins-table-head" style="text-align:right">Tx</th>'
-    +'<th class="ins-table-head" style="text-align:right">Avg/tx</th>'
-    +'<th class="ins-table-head" style="text-align:right">vs prev</th>'
-    +'<th class="ins-table-head" style="min-width:120px">Spend bar</th>'
+    +'<th class="ins-table-head">'+t('Month')+'</th>'
+    +'<th class="ins-table-head" style="text-align:right">'+t('Spent')+'</th>'
+    +'<th class="ins-table-head" style="text-align:right">'+t('Tx')+'</th>'
+    +'<th class="ins-table-head" style="text-align:right">'+t('Avg/tx')+'</th>'
+    +'<th class="ins-table-head" style="text-align:right">'+t('vs prev')+'</th>'
+    +'<th class="ins-table-head" style="min-width:120px">'+t('Spend bar')+'</th>'
     +'</tr></thead><tbody>'+rows+'</tbody>';
 }
 
@@ -4248,9 +4253,9 @@ function renderSavingsPotential(out, total, dailyAvg, catTotals, catCounts, recu
   if (diningTotal > 20) {
     const save = diningTotal * 0.20;
     opportunities.push({
-      pot:'high', icon:'🍽', cat:'Food & Dining', label:'Reduce dining by 20%',
+      pot:'high', icon:'🍽', cat:t('Food & Dining'), label:t('Reduce dining by 20%'),
       monthly:save, annual:save*12,
-      desc:`You spent ${money(diningTotal)} on food in this period. Cutting back 20% — swapping a few restaurant meals for home cooking — could free up ${money(save)} per month.`,
+      desc:t('You spent {spent} on food in this period. Cutting back 20% — swapping a few restaurant meals for home cooking — could free up {save} per month.', { spent: money(diningTotal), save: money(save) }),
       current:diningTotal, target:diningTotal*0.8, pct:20,
     });
   }
@@ -4261,9 +4266,9 @@ function renderSavingsPotential(out, total, dailyAvg, catTotals, catCounts, recu
   if (recurTotal > 0) {
     const save = recurTotal * 0.25;
     opportunities.push({
-      pot:'high', icon:'📱', cat:'Subscriptions', label:'Cancel 1–2 subscriptions',
+      pot:'high', icon:'📱', cat:t('Subscriptions'), label:t('Cancel 1–2 subscriptions'),
       monthly:save, annual:save*12,
-      desc:`Your recurring costs total ${money(recurTotal)}/month. Cancelling even 1–2 unused subscriptions could save ${money(save)}/month — ${money(save*12)}/year.`,
+      desc:t('Your recurring costs total {total}/month. Cancelling even 1–2 unused subscriptions could save {save}/month — {year}/year.', { total: money(recurTotal), save: money(save), year: money(save*12) }),
       current:recurTotal, target:recurTotal*0.75, pct:25,
     });
   }
@@ -4273,9 +4278,9 @@ function renderSavingsPotential(out, total, dailyAvg, catTotals, catCounts, recu
   if (transTotal > 15) {
     const save = transTotal * 0.30;
     opportunities.push({
-      pot:'med', icon:'🚌', cat:'Transport', label:'Optimize transport costs 30%',
+      pot:'med', icon:'🚌', cat:t('Transport'), label:t('Optimize transport costs 30%'),
       monthly:save, annual:save*12,
-      desc:`${money(transTotal)} spent on transport. Combining trips, using public transit more, or carpooling could reduce this by ${money(save)}/month.`,
+      desc:t('{spent} spent on transport. Combining trips, using public transit more, or carpooling could reduce this by {save}/month.', { spent: money(transTotal), save: money(save) }),
       current:transTotal, target:transTotal*0.7, pct:30,
     });
   }
@@ -4285,9 +4290,9 @@ function renderSavingsPotential(out, total, dailyAvg, catTotals, catCounts, recu
   if (shopTotal > 20) {
     const save = shopTotal * 0.35;
     opportunities.push({
-      pot:'med', icon:'🛍', cat:'Shopping', label:'Reduce impulse purchases 35%',
+      pot:'med', icon:'🛍', cat:t('Shopping'), label:t('Reduce impulse purchases 35%'),
       monthly:save, annual:save*12,
-      desc:`${money(shopTotal)} went to shopping & misc. A 24-hour "think before buying" rule could cut impulse spending by 35%, saving ${money(save)}/month.`,
+      desc:t('{spent} went to shopping & misc. A 24-hour "think before buying" rule could cut impulse spending by 35%, saving {save}/month.', { spent: money(shopTotal), save: money(save) }),
       current:shopTotal, target:shopTotal*0.65, pct:35,
     });
   }
@@ -4297,9 +4302,9 @@ function renderSavingsPotential(out, total, dailyAvg, catTotals, catCounts, recu
   if (entTotal > 10) {
     const save = entTotal * 0.25;
     opportunities.push({
-      pot:'low', icon:'🎬', cat:'Entertainment', label:'Trim entertainment 25%',
+      pot:'low', icon:'🎬', cat:t('Entertainment'), label:t('Trim entertainment 25%'),
       monthly:save, annual:save*12,
-      desc:`${money(entTotal)} on entertainment. Choosing free/low-cost activities some weekends could save ${money(save)}/month without sacrificing fun.`,
+      desc:t('{spent} on entertainment. Choosing free/low-cost activities some weekends could save {save}/month without sacrificing fun.', { spent: money(entTotal), save: money(save) }),
       current:entTotal, target:entTotal*0.75, pct:25,
     });
   }
@@ -4311,9 +4316,9 @@ function renderSavingsPotential(out, total, dailyAvg, catTotals, catCounts, recu
     if (spent > c.budget) {
       const over = spent - c.budget;
       opportunities.push({
-        pot:'high', icon:c.emoji, cat:c.label, label:`Stay within ${c.label} budget`,
+        pot:'high', icon:c.emoji, cat:catLabel(k), label:t('Stay within {cat} budget', { cat: catLabel(k) }),
         monthly:over, annual:over*12,
-        desc:`You're ${money(over)} over your ${c.label} budget this month. Staying within budget would save ${money(over*12)}/year.`,
+        desc:t("You're {over} over your {cat} budget this month. Staying within budget would save {year}/year.", { over: money(over), cat: catLabel(k), year: money(over*12) }),
         current:spent, target:c.budget, pct:Math.round((over/spent)*100),
       });
     }
@@ -4323,9 +4328,9 @@ function renderSavingsPotential(out, total, dailyAvg, catTotals, catCounts, recu
   if (dailyAvg > 0) {
     const save = dailyAvg * 0.10 * 30;
     opportunities.push({
-      pot:'low', icon:'📅', cat:'Daily habits', label:'Reduce daily spend by 10%',
+      pot:'low', icon:'📅', cat:t('Daily habits'), label:t('Reduce daily spend by 10%'),
       monthly:save, annual:save*12,
-      desc:`Your daily average is ${money(dailyAvg)}. A 10% reduction through small habit changes saves ${money(save)}/month — compounding to ${money(save*12)}/year.`,
+      desc:t('Your daily average is {avg}. A 10% reduction through small habit changes saves {save}/month — compounding to {year}/year.', { avg: money(dailyAvg), save: money(save), year: money(save*12) }),
       current:dailyAvg*30, target:dailyAvg*0.9*30, pct:10,
     });
   }
@@ -4337,15 +4342,15 @@ function renderSavingsPotential(out, total, dailyAvg, catTotals, catCounts, recu
   const totalAnnualSaving  = shown.reduce((s,o)=>s+o.annual,0);
 
   document.getElementById('ins-total-savings-chip').innerHTML = totalMonthlySaving>0
-    ? `<div style="text-align:right"><div style="font-size:22px;font-weight:700;font-family:inherit;font-variant-numeric:tabular-nums;color:var(--accent-text);letter-spacing:-.5px">${money(totalMonthlySaving)}<span style="font-size:13px;font-weight:500;color:var(--text3)">/mo</span></div><div style="font-size:11px;color:var(--text3);margin-top:2px">${money(totalAnnualSaving)}/year potential</div></div>`
+    ? `<div style="text-align:right"><div style="font-size:22px;font-weight:700;font-family:inherit;font-variant-numeric:tabular-nums;color:var(--accent-text);letter-spacing:-.5px">${money(totalMonthlySaving)}<span style="font-size:13px;font-weight:500;color:var(--text3)">${t('/mo')}</span></div><div style="font-size:11px;color:var(--text3);margin-top:2px">${t('{amount}/year potential', { amount: money(totalAnnualSaving) })}</div></div>`
     : '';
 
   if (!shown.length) {
-    document.getElementById('ins-savings-grid').innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:24px;color:var(--text3);font-size:13px">Add more expense data to generate savings recommendations.</div>';
+    document.getElementById('ins-savings-grid').innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:24px;color:var(--text3);font-size:13px">' + t('Add more expense data to generate savings recommendations.') + '</div>';
     return;
   }
 
-  const potLabel = {high:'High impact',med:'Medium impact',low:'Quick win'};
+  const potLabel = {high:t('High impact'),med:t('Medium impact'),low:t('Quick win')};
   const potChip  = {high:'chip-green',med:'chip-amber',low:'chip-blue'};
   document.getElementById('ins-savings-grid').innerHTML = shown.map(o=>`
     <div class="savings-card pot-${o.pot}">
@@ -4356,23 +4361,23 @@ function renderSavingsPotential(out, total, dailyAvg, catTotals, catCounts, recu
         </div>
         <span class="chip ${potChip[o.pot]}" style="font-size:10px;flex-shrink:0">${potLabel[o.pot]}</span>
       </div>
-      <div class="sav-amount">${money(o.monthly)}<span style="font-size:11px;font-weight:500;color:var(--text3)">/mo</span></div>
+      <div class="sav-amount">${money(o.monthly)}<span style="font-size:11px;font-weight:500;color:var(--text3)">${t('/mo')}</span></div>
       <div class="sav-desc">${o.desc}</div>
       <div class="sav-track"><div class="sav-fill" style="width:${Math.min(100,o.pct*2)}%"></div></div>
-      <div class="sav-footer"><span>${o.cat}</span><span>${money(o.annual)}/yr</span></div>
+      <div class="sav-footer"><span translate="no">${o.cat}</span><span>${t('{amount}/yr', { amount: money(o.annual) })}</span></div>
     </div>`).join('');
 
   // Annual projection bars
   document.getElementById('ins-annual-bar-wrap').innerHTML = shown.map(o=>`
     <div class="annual-bar-item">
-      <span class="annual-bar-label">${o.icon} ${o.cat}</span>
+      <span class="annual-bar-label" translate="no">${o.icon} ${o.cat}</span>
       <div class="annual-bar-track"><div class="annual-bar-fill" style="width:${Math.min(100,Math.round(o.annual/totalAnnualSaving*100))}%;background:${o.pot===`high`?`var(--accent)`:o.pot===`med`?`var(--amber)`:`var(--blue)`}"></div></div>
       <span class="annual-bar-val">${money(o.annual)}</span>
     </div>`).join('');
 
   document.getElementById('ins-annual-labels').innerHTML = `
-    <div style="text-align:center"><div style="font-size:24px;font-weight:800;font-family:inherit;font-variant-numeric:tabular-nums;color:var(--accent-text);letter-spacing:-.8px">${money(totalAnnualSaving)}</div><div style="font-size:11px;color:var(--text3);margin-top:3px">Total annual savings</div></div>
-    <div style="text-align:center"><div style="font-size:20px;font-weight:700;font-family:inherit;font-variant-numeric:tabular-nums;color:var(--blue);letter-spacing:-.5px">${money(totalAnnualSaving/12)}</div><div style="font-size:11px;color:var(--text3);margin-top:3px">Monthly average</div></div>`;
+    <div style="text-align:center"><div style="font-size:24px;font-weight:800;font-family:inherit;font-variant-numeric:tabular-nums;color:var(--accent-text);letter-spacing:-.8px">${money(totalAnnualSaving)}</div><div style="font-size:11px;color:var(--text3);margin-top:3px">${t('Total annual savings')}</div></div>
+    <div style="text-align:center"><div style="font-size:20px;font-weight:700;font-family:inherit;font-variant-numeric:tabular-nums;color:var(--blue);letter-spacing:-.5px">${money(totalAnnualSaving/12)}</div><div style="font-size:11px;color:var(--text3);margin-top:3px">${t('Monthly average')}</div></div>`;
 }
 
 // ═══════════════════════════════════════
@@ -4424,19 +4429,19 @@ function analyzeSpending() {
       alerts.push({
         type:'spike', sev:'critical',
         icon:'📈', cat:null,
-        title:`Overall spending up ${Math.round(chg)}% this week`,
-        desc:`You spent ${money(thisWeekTotal)} this week vs ${money(lastWeekTotal)} last week — a ${Math.round(chg)}% increase across all categories.`,
-        delta:`+${Math.round(chg)}%`, since:'vs last week',
-        tags:['Week-over-week','High spend'],
+        title:t('Overall spending up {n}% this week', { n: Math.round(chg) }),
+        desc:t('You spent {now} this week vs {before} last week — a {n}% increase across all categories.', { now: money(thisWeekTotal), before: money(lastWeekTotal), n: Math.round(chg) }),
+        delta:`+${Math.round(chg)}%`, since:t('vs last week'),
+        tags:[t('Week-over-week'),t('High spend')],
       });
     } else if (chg <= -20) {
       alerts.push({
         type:'trend', sev:'positive',
         icon:'📉', cat:null,
-        title:`Spending down ${Math.abs(Math.round(chg))}% this week`,
-        desc:`Great discipline! You spent ${money(thisWeekTotal)} this week vs ${money(lastWeekTotal)} last week.`,
-        delta:`${Math.round(chg)}%`, since:'vs last week',
-        tags:['Week-over-week','Saving'],
+        title:t('Spending down {n}% this week', { n: Math.abs(Math.round(chg)) }),
+        desc:t('Great discipline! You spent {now} this week vs {before} last week.', { now: money(thisWeekTotal), before: money(lastWeekTotal) }),
+        delta:`${Math.round(chg)}%`, since:t('vs last week'),
+        tags:[t('Week-over-week'),t('Saving')],
       });
     }
   }
@@ -4451,10 +4456,10 @@ function analyzeSpending() {
       alerts.push({
         type:'spike', sev:'warning',
         icon:c.emoji, cat,
-        title:`New ${c.label} spending detected`,
-        desc:`You spent ${money(tw)} on ${c.label} this week — no spending in this category last week.`,
-        delta:'New', since:'vs last week',
-        tags:[c.label,'New category'],
+        title:t('New {cat} spending detected', { cat: catLabel(cat) }),
+        desc:t('You spent {amount} on {cat} this week — no spending in this category last week.', { amount: money(tw), cat: catLabel(cat) }),
+        delta:t('New'), since:t('vs last week'),
+        tags:[catLabel(cat),t('New category')],
         catColor: c.color,
       });
     } else if (lw > 0 && tw > 0) {
@@ -4464,20 +4469,20 @@ function analyzeSpending() {
         alerts.push({
           type:'spike', sev: chg>=70?'critical':'warning',
           icon:c.emoji, cat,
-          title:`${c.label} spending up ${Math.round(chg)}% this week`,
-          desc:`${c.label} spending rose from ${money(lw)} to ${money(tw)} — a ${Math.round(chg)}% spike. Review recent transactions in this category.`,
-          delta:`+${Math.round(chg)}%`, since:'vs last week',
-          tags:[c.label,'Category spike'],
+          title:t('{cat} spending up {n}% this week', { cat: catLabel(cat), n: Math.round(chg) }),
+          desc:t('{cat} spending rose from {before} to {now} — a {n}% spike. Review recent transactions in this category.', { cat: catLabel(cat), before: money(lw), now: money(tw), n: Math.round(chg) }),
+          delta:`+${Math.round(chg)}%`, since:t('vs last week'),
+          tags:[catLabel(cat),t('Category spike')],
           catColor: c.color,
         });
       } else if (chg <= -30) {
         alerts.push({
           type:'trend', sev:'positive',
           icon:c.emoji, cat,
-          title:`${c.label} spending down ${Math.abs(Math.round(chg))}%`,
-          desc:`${c.label} dropped from ${money(lw)} to ${money(tw)} this week. Keep it up!`,
-          delta:`${Math.round(chg)}%`, since:'vs last week',
-          tags:[c.label,'Reduced spend'],
+          title:t('{cat} spending down {n}%', { cat: catLabel(cat), n: Math.abs(Math.round(chg)) }),
+          desc:t('{cat} dropped from {before} to {now} this week. Keep it up!', { cat: catLabel(cat), before: money(lw), now: money(tw) }),
+          delta:`${Math.round(chg)}%`, since:t('vs last week'),
+          tags:[catLabel(cat),t('Reduced spend')],
           catColor: c.color,
         });
       }
@@ -4494,30 +4499,30 @@ function analyzeSpending() {
       alerts.push({
         type:'budget', sev:'critical',
         icon:c.emoji, cat:k,
-        title:`${c.label} budget exceeded`,
-        desc:`You've spent ${money(spent)} against a ${money(c.budget)} budget — ${Math.round(pct-100)}% over limit. Consider pausing ${c.label} expenses.`,
-        delta:`${Math.round(pct)}%`, since:'of budget used',
-        tags:[c.label,'Budget exceeded'],
+        title:t('{cat} budget exceeded', { cat: catLabel(k) }),
+        desc:t("You've spent {spent} against a {budget} budget — {n}% over limit. Consider pausing {cat} expenses.", { spent: money(spent), budget: money(c.budget), n: Math.round(pct-100), cat: catLabel(k) }),
+        delta:`${Math.round(pct)}%`, since:t('of budget used'),
+        tags:[catLabel(k),t('Budget exceeded')],
         catColor:c.color,
       });
     } else if (pct >= 80) {
       alerts.push({
         type:'budget', sev:'warning',
         icon:c.emoji, cat:k,
-        title:`${c.label} budget nearly exhausted`,
-        desc:`${money(spent)} spent of your ${money(c.budget)} ${c.label} budget — only ${money(c.budget-spent)} remaining this month.`,
-        delta:`${Math.round(pct)}%`, since:'of budget used',
-        tags:[c.label,'Near limit'],
+        title:t('{cat} budget nearly exhausted', { cat: catLabel(k) }),
+        desc:t('{spent} spent of your {budget} {cat} budget — only {left} remaining this month.', { spent: money(spent), budget: money(c.budget), cat: catLabel(k), left: money(c.budget-spent) }),
+        delta:`${Math.round(pct)}%`, since:t('of budget used'),
+        tags:[catLabel(k),t('Near limit')],
         catColor:c.color,
       });
     } else if (pct >= 60) {
       alerts.push({
         type:'budget', sev:'info',
         icon:c.emoji, cat:k,
-        title:`${c.label} at ${Math.round(pct)}% of budget`,
-        desc:`You've used ${money(spent)} of your ${money(c.budget)} ${c.label} budget with ${money(c.budget-spent)} left for the month.`,
-        delta:`${Math.round(pct)}%`, since:'of budget used',
-        tags:[c.label,'Budget info'],
+        title:t('{cat} at {n}% of budget', { cat: catLabel(k), n: Math.round(pct) }),
+        desc:t("You've used {spent} of your {budget} {cat} budget with {left} left for the month.", { spent: money(spent), budget: money(c.budget), cat: catLabel(k), left: money(c.budget-spent) }),
+        delta:`${Math.round(pct)}%`, since:t('of budget used'),
+        tags:[catLabel(k),t('Budget info')],
         catColor:c.color,
       });
     }
@@ -4531,10 +4536,10 @@ function analyzeSpending() {
     alerts.push({
       type:'trend', sev:'warning',
       icon:'⚡', cat:null,
-      title:'Spending velocity accelerating',
-      desc:`Your average daily spend jumped from ${money(first3)}/day (early week) to ${money(last3)}/day (recent days). Your burn rate is increasing.`,
-      delta:`+${Math.round(((last3-first3)/first3)*100)}%`, since:'velocity change',
-      tags:['Velocity','Accelerating'],
+      title:t('Spending velocity accelerating'),
+      desc:t('Your average daily spend jumped from {before}/day (early week) to {now}/day (recent days). Your burn rate is increasing.', { before: money(first3), now: money(last3) }),
+      delta:`+${Math.round(((last3-first3)/first3)*100)}%`, since:t('velocity change'),
+      tags:[t('Velocity'),t('Accelerating')],
     });
   }
 
@@ -4553,10 +4558,10 @@ function analyzeSpending() {
       alerts.push({
         type:'spike', sev:'warning',
         icon:c.emoji, cat:e.cat,
-        title:`Large ${c.label} transaction detected`,
-        desc:`"${e.name}" (${money(e.amount)}) is ${Math.round((e.amount/avg-1)*100)}% above your usual ${c.label} average of ${money(avg)}.`,
-        delta:`${Math.round(e.amount/avg)}×avg`, since:'vs category avg',
-        tags:[c.label,'Outlier'],
+        title:t('Large {cat} transaction detected', { cat: catLabel(e.cat) }),
+        desc:t('"{name}" ({amount}) is {n}% above your usual {cat} average of {avg}.', { name: e.name, amount: money(e.amount), n: Math.round((e.amount/avg-1)*100), cat: catLabel(e.cat), avg: money(avg) }),
+        delta:t('{n}×avg', { n: Math.round(e.amount/avg) }), since:t('vs category avg'),
+        tags:[catLabel(e.cat),t('Outlier')],
         catColor:c.color,
       });
     }
@@ -4569,10 +4574,10 @@ function analyzeSpending() {
     alerts.push({
       type:'info', sev:'info',
       icon:'🔄', cat:null,
-      title:`Recurring costs are ${Math.round(recurTotal/totalBud*100)}% of your budget`,
-      desc:`Your fixed recurring expenses (${money(recurTotal)}/month) consume a large share of your ${money(totalBud)} budget. Review subscriptions.`,
-      delta:`${Math.round(recurTotal/totalBud*100)}%`, since:'of total budget',
-      tags:['Recurring','Fixed costs'],
+      title:t('Recurring costs are {n}% of your budget', { n: Math.round(recurTotal/totalBud*100) }),
+      desc:t('Your fixed recurring expenses ({amount}/month) consume a large share of your {budget} budget. Review subscriptions.', { amount: money(recurTotal), budget: money(totalBud) }),
+      delta:`${Math.round(recurTotal/totalBud*100)}%`, since:t('of total budget'),
+      tags:[t('Recurring'),t('Fixed costs')],
     });
   }
 
@@ -4586,10 +4591,10 @@ function analyzeSpending() {
       alerts.push({
         type:'trend', sev:'info',
         icon:'📅', cat:null,
-        title:'Weekend spending pattern detected',
-        desc:`Your average weekend transaction is ${money(wkendAvg)} vs ${money(wkdayAvg)} on weekdays — ${Math.round((wkendAvg/wkdayAvg-1)*100)}% higher on weekends.`,
-        delta:`+${Math.round((wkendAvg/wkdayAvg-1)*100)}%`, since:'weekends vs weekdays',
-        tags:['Pattern','Weekend'],
+        title:t('Weekend spending pattern detected'),
+        desc:t('Your average weekend transaction is {weekend} vs {weekday} on weekdays — {n}% higher on weekends.', { weekend: money(wkendAvg), weekday: money(wkdayAvg), n: Math.round((wkendAvg/wkdayAvg-1)*100) }),
+        delta:`+${Math.round((wkendAvg/wkdayAvg-1)*100)}%`, since:t('weekends vs weekdays'),
+        tags:[t('Pattern'),t('Weekend')],
       });
     }
   }
@@ -4601,10 +4606,10 @@ function analyzeSpending() {
     alerts.push({
       type:'info', sev:'positive',
       icon:'🏆', cat:null,
-      title:'Excellent spending control this week',
-      desc:`This week's total of ${money(last7Total)} is ${Math.round((1-last7Total/prev7Total)*100)}% lower than the prior week. You're on a great track!`,
-      delta:`-${Math.round((1-last7Total/prev7Total)*100)}%`, since:'vs prior week',
-      tags:['Great job','Saving'],
+      title:t('Excellent spending control this week'),
+      desc:t("This week's total of {amount} is {n}% lower than the prior week. You're on a great track!", { amount: money(last7Total), n: Math.round((1-last7Total/prev7Total)*100) }),
+      delta:`-${Math.round((1-last7Total/prev7Total)*100)}%`, since:t('vs prior week'),
+      tags:[t('Great job'),t('Saving')],
     });
   }
 
@@ -4672,18 +4677,18 @@ function renderDetector() {
   const ring = document.getElementById('det-score-ring');
   ring.textContent = score;
   ring.className = score>=80?'score-great':score>=60?'score-good':score>=40?'score-fair':'score-poor';
-  document.getElementById('det-score-label').textContent = score>=80?'Excellent spending health':score>=60?'Good spending habits':score>=40?'Needs attention':'Spending concerns found';
-  document.getElementById('det-score-sub').textContent   = alerts.length + ' signal' + (alerts.length!==1?'s':'')+' detected · auto-updates as you log expenses';
+  document.getElementById('det-score-label').textContent = score>=80?t('Excellent spending health'):score>=60?t('Good spending habits'):score>=40?t('Needs attention'):t('Spending concerns found');
+  document.getElementById('det-score-sub').textContent   = t(alerts.length === 1 ? '{n} signal detected · auto-updates as you log expenses' : '{n} signals detected · auto-updates as you log expenses', { n: alerts.length });
 
   const critCount = alerts.filter(a=>a.sev==='critical').length;
   const warnCount = alerts.filter(a=>a.sev==='warning').length;
   const infoCount = alerts.filter(a=>a.sev==='info').length;
   const posCount  = alerts.filter(a=>a.sev==='positive').length;
   document.getElementById('det-score-chips').innerHTML = [
-    critCount?`<span class="chip chip-red">🔴 ${critCount} Critical</span>`:'',
-    warnCount?`<span class="chip chip-amber">🟡 ${warnCount} Warning</span>`:'',
-    infoCount?`<span class="chip chip-blue">🔵 ${infoCount} Info</span>`:'',
-    posCount ?`<span class="chip chip-green">🟢 ${posCount} Positive</span>`:'',
+    critCount?`<span class="chip chip-red">${t('🔴 {n} Critical', { n: critCount })}</span>`:'',
+    warnCount?`<span class="chip chip-amber">${t('🟡 {n} Warning', { n: warnCount })}</span>`:'',
+    infoCount?`<span class="chip chip-blue">${t('🔵 {n} Info', { n: infoCount })}</span>`:'',
+    posCount ?`<span class="chip chip-green">${t('🟢 {n} Positive', { n: posCount })}</span>`:'',
   ].filter(Boolean).join('');
 
   // KPI strip
@@ -4695,9 +4700,9 @@ function renderDetector() {
   const dailyAvg = out.length ? last30Total/30 : 0;
   const recurTotal = expenses.filter(e=>e.recur&&e.type==='out').reduce((s,e)=>s+e.amount,0);
   document.getElementById('det-kpi-strip').innerHTML = [
-    {label:'This week',value:money(tw), note:twChg!==null?(twChg>=0?`▲ +${Math.round(twChg)}% vs last week`:`▼ ${Math.round(twChg)}% vs last week`):'First week tracked', noteCol:twChg>=0?'var(--red)':'var(--accent)'},
-    {label:'Daily avg (30d)',value:money(dailyAvg), note:'Rolling 30-day average', noteCol:'var(--text3)'},
-    {label:'Monthly recurring',value:money(recurTotal), note:recurTotal>0?`${expenses.filter(e=>e.recur&&e.type===`out`).length} active subscriptions`:'No recurring set', noteCol:'var(--purple)'},
+    {label:t('This week'),value:money(tw), note:twChg!==null?(twChg>=0?t('▲ +{n}% vs last week', { n: Math.round(twChg) }):t('▼ {n}% vs last week', { n: Math.round(twChg) })):t('First week tracked'), noteCol:twChg>=0?'var(--red)':'var(--accent)'},
+    {label:t('Daily avg (30d)'),value:money(dailyAvg), note:t('Rolling 30-day average'), noteCol:'var(--text3)'},
+    {label:t('Monthly recurring'),value:money(recurTotal), note:recurTotal>0?t('{n} active subscriptions', { n: expenses.filter(e=>e.recur&&e.type===`out`).length }):t('No recurring set'), noteCol:'var(--purple)'},
   ].map(k=>`<div class="det-kpi">
     <div class="det-kpi-label">${k.label}</div>
     <div class="det-kpi-value">${k.value}</div>
@@ -4720,7 +4725,7 @@ function renderAlertFeed() {
   const colMap = {critical:['var(--red-bg)','rgba(255,107,107,.3)','var(--red)'],warning:['var(--amber-bg)','rgba(255,169,77,.3)','var(--amber)'],info:['var(--blue-bg)','rgba(116,185,255,.25)','var(--blue)'],positive:['var(--accent-bg)','var(--accent-bd)','var(--accent)']};
   const el = document.getElementById('det-alert-feed');
   if (!sorted.length) {
-    el.innerHTML = `<div class="empty"><div class="empty-icon">${detCurrentFilter===`all`?`✅`:`🔍`}</div><p style="font-size:13px">${detCurrentFilter===`all`?`No alerts — your spending looks healthy!`:`No alerts in this category.`}</p></div>`;
+    el.innerHTML = `<div class="empty"><div class="empty-icon">${detCurrentFilter===`all`?`✅`:`🔍`}</div><p style="font-size:13px">${detCurrentFilter===`all`?t('No alerts — your spending looks healthy!'):t('No alerts in this category.')}</p></div>`;
     return;
   }
   el.innerHTML = sorted.map(a=>{
@@ -4732,7 +4737,7 @@ function renderAlertFeed() {
         <div class="alert-title">${a.title}</div>
         <div class="alert-desc">${a.desc}</div>
         <div class="alert-meta">
-          ${a.tags.map(t=>`<span class="alert-pill" style="background:${bg};color:${col};border:1px solid ${bd}">${t}</span>`).join(``)}
+          ${a.tags.map(tag=>`<span class="alert-pill" translate="no" style="background:${bg};color:${col};border:1px solid ${bd}">${tag}</span>`).join(``)}
         </div>
       </div>
       <div class="alert-right">
@@ -4748,14 +4753,14 @@ function renderRadarChart() {
   if (usedCats.length < 2) return;
   const tw = usedCats.map(c=>sumCatIn(expenses,c,dateRange(6,0)));
   const lw = usedCats.map(c=>sumCatIn(expenses,c,dateRange(13,7)));
-  const labels = usedCats.map(c=>catOf(c).emoji+' '+catOf(c).label);
+  const labels = usedCats.map(c=>catOf(c).emoji+' '+unescHtml(catLabel(c)));
   if (radarChart) radarChart.destroy();
   const ctx = document.getElementById('radarChart').getContext('2d');
   radarChart = new Chart(ctx,{
     type:'radar',
     data:{labels,datasets:[
-      {label:'This week',data:tw,borderColor:'rgba(255,221,51,1)',backgroundColor:'rgba(255,221,51,.12)',borderWidth:2,pointBackgroundColor:'rgba(255,221,51,1)',pointRadius:3},
-      {label:'Last week',data:lw,borderColor:'rgba(116,185,255,.7)',backgroundColor:'rgba(116,185,255,.07)',borderWidth:1.5,pointBackgroundColor:'rgba(116,185,255,.7)',pointRadius:3,borderDash:[4,3]},
+      {label:t('This week'),data:tw,borderColor:'rgba(255,221,51,1)',backgroundColor:'rgba(255,221,51,.12)',borderWidth:2,pointBackgroundColor:'rgba(255,221,51,1)',pointRadius:3},
+      {label:t('Last week'),data:lw,borderColor:'rgba(116,185,255,.7)',backgroundColor:'rgba(116,185,255,.07)',borderWidth:1.5,pointBackgroundColor:'rgba(116,185,255,.7)',pointRadius:3,borderDash:[4,3]},
     ]},
     options:{responsive:true,maintainAspectRatio:false,
       plugins:{legend:{labels:{color:'#8b93a8',font:{size:11,family:'Plus Jakarta Sans'},boxWidth:10}},tooltip:{callbacks:{label:c=>c.dataset.label+': '+money(c.raw)},backgroundColor:'#1e2535',titleColor:'#f0f2f7',bodyColor:'#8b93a8',borderColor:'rgba(255,255,255,.07)',borderWidth:1}},
@@ -4772,7 +4777,7 @@ function renderSparklines() {
   for (const k in sparkCharts) delete sparkCharts[k];
 
   const weeks = [dateRange(27,21),dateRange(20,14),dateRange(13,7),dateRange(6,0)];
-  const wLabels = ['W-3','W-2','W-1','Now'];
+  const wLabels = [t('W-3'),t('W-2'),t('W-1'),t('Now')];
 
   wrap.innerHTML = usedCats.map(cat=>{
     const c = catOf(cat);
@@ -4784,10 +4789,10 @@ function renderSparklines() {
     return `<div class="spark-tile">
       <div class="spark-head">
         <div class="spark-icon" style="background:${c.color}20">${c.emoji}</div>
-        <div class="spark-label">${c.label}</div>
+        <div class="spark-label" translate="no">${catLabel(cat)}</div>
         <span class="spark-delta ${deltaClass}">${deltaStr}</span>
       </div>
-      <div class="spark-canvas-wrap"><canvas id="spark-${cat}" role="img" aria-label="${c.label} trend"></canvas></div>
+      <div class="spark-canvas-wrap"><canvas id="spark-${cat}" role="img" aria-label="${t('{cat} trend', { cat: catLabel(cat) })}"></canvas></div>
       <div class="spark-footer"><span>${wLabels[0]}</span><span>${wLabels[3]}</span></div>
     </div>`;
   }).join('');
@@ -4802,6 +4807,7 @@ function renderSparklines() {
       const ctx = canvasEl.getContext('2d');
       const grad = ctx.createLinearGradient(0,0,0,48);
       grad.addColorStop(0,c.color+'33'); grad.addColorStop(1,c.color+'00');
+      if (sparkCharts[cat]) sparkCharts[cat].destroy();   // two renders in one frame queue two of these callbacks
       sparkCharts[cat] = new Chart(ctx,{
         type:'line',
         data:{labels:wLabels,datasets:[{data:wData,borderColor:c.color,backgroundColor:grad,fill:true,tension:.4,pointRadius:3,pointBackgroundColor:c.color,borderWidth:2}]},
@@ -4827,8 +4833,8 @@ function renderVelocityChart() {
   velocityChart = new Chart(ctx,{
     type:'bar',
     data:{labels,datasets:[
-      {type:'line', label:'Avg', data:Array(14).fill(+avg.toFixed(2)), borderColor:'rgba(255,107,107,.6)', borderWidth:1.5, borderDash:[4,3], pointRadius:0, fill:false},
-      {type:'bar',  label:'Spend', data:vals, backgroundColor:vals.map(v=>v>avg*1.4?'rgba(255,107,107,.7)':v>avg?'rgba(255,169,77,.7)':'rgba(116,185,255,.5)'), borderRadius:4, borderSkipped:false},
+      {type:'line', label:t('Avg'), data:Array(14).fill(+avg.toFixed(2)), borderColor:'rgba(255,107,107,.6)', borderWidth:1.5, borderDash:[4,3], pointRadius:0, fill:false},
+      {type:'bar',  label:t('Spend'), data:vals, backgroundColor:vals.map(v=>v>avg*1.4?'rgba(255,107,107,.7)':v>avg?'rgba(255,169,77,.7)':'rgba(116,185,255,.5)'), borderRadius:4, borderSkipped:false},
     ]},
     options:{responsive:true,maintainAspectRatio:false,
       plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>c.dataset.label+': '+money(c.raw)},backgroundColor:'#1e2535',titleColor:'#f0f2f7',bodyColor:'#8b93a8',borderColor:'rgba(255,255,255,.07)',borderWidth:1}},
@@ -4850,7 +4856,7 @@ function renderUnusual() {
 
   const el = document.getElementById('det-unusual');
   if (!unusual.length) {
-    el.innerHTML='<div class="empty"><div class="empty-icon">✅</div><p style="font-size:13px">No unusual transactions found</p></div>';
+    el.innerHTML='<div class="empty"><div class="empty-icon">✅</div><p style="font-size:13px">' + t('No unusual transactions found') + '</p></div>';
     return;
   }
   el.innerHTML = unusual.map(e=>{
@@ -4859,12 +4865,12 @@ function renderUnusual() {
     return `<div class="unusual-row">
       <div class="unusual-icon" style="background:${c.color}20">${c.emoji}</div>
       <div style="flex:1;min-width:0">
-        <div class="unusual-name">${e.name}</div>
-        <div class="unusual-meta">${c.label} · ${e.date}${e.note?` · ${e.note}`:``}</div>
+        <div class="unusual-name" translate="no">${e.name}</div>
+        <div class="unusual-meta" translate="no">${catLabel(e.cat)} · ${e.date}${e.note?` · ${e.note}`:``}</div>
       </div>
       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:5px">
         <div style="font-size:13.5px;font-weight:700;font-family:inherit;font-variant-numeric:tabular-nums">−${money(e.amount)}</div>
-        <span class="unusual-badge">${ratio}× avg</span>
+        <span class="unusual-badge">${t('{n}× avg', { n: ratio })}</span>
       </div>
     </div>`;
   }).join('');
@@ -4889,13 +4895,13 @@ function setPlanMode(mode, btn) {
   renderPlanner();
 }
 
-function regeneratePlan() { planDirty = true; renderPlanner(); toast('Plan regenerated ✓'); }
+function regeneratePlan() { planDirty = true; renderPlanner(); toast(t('Plan regenerated ✓')); }
 
 function applyPlanBudgets() {
   const plan = buildPlan();
   plan.catCaps.forEach(c => { if (categories[c.id]) categories[c.id].budget = Math.round(c.cap); });
   save(); renderBudgets(); renderDashboard();
-  toast('Budget caps applied ✓');
+  toast(t('Budget caps applied ✓'));
 }
 
 /* ─── Core plan computation ─── */
@@ -4960,7 +4966,7 @@ function buildPlan() {
         const now = new Date();
         return Array.from({length: 7}, (_, i) => {
           const d = new Date(now); d.setDate(now.getDate() + i);
-          const label = i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : d.toLocaleDateString('en',{weekday:'short',month:'short',day:'numeric'});
+          const label = i === 0 ? t('Today') : i === 1 ? t('Tomorrow') : d.toLocaleDateString(appLocale(),{weekday:'short',month:'short',day:'numeric'});
           const type = DAY_TYPES_7[i];
           const cap  = targetDaily * DAY_CAPS_7[i];
           return { label, type, cap, day: i };
@@ -4968,9 +4974,9 @@ function buildPlan() {
       })()
     : (() => {
         // 30-day → weekly buckets
-        return ['Week 1','Week 2','Week 3','Week 4'].map((w, i) => {
+        return [1, 2, 3, 4].map((w, i) => {
           const factor = [0.85, 0.80, 0.78, 0.75][i];
-          return { label: w, type: 'active', cap: targetDaily * 7 * factor, day: i };
+          return { label: t('Week {n}', { n: w }), type: 'active', cap: targetDaily * 7 * factor, day: i };
         });
       })();
 
@@ -4981,12 +4987,12 @@ function buildPlan() {
   if (catSpend.food > 0) {
     const saving = catSpend.food * (planMode===7 ? 1/30*7 : 1) * 0.20;
     reductions.push({
-      icon:'🍽', cat:'Food & Dining', difficulty:'medium',
-      title: planMode===7 ? 'Cook 2 extra meals at home this week' : 'Meal prep every Sunday this month',
+      icon:'🍽', cat:t('Food & Dining'), difficulty:'medium',
+      title: planMode===7 ? t('Cook 2 extra meals at home this week') : t('Meal prep every Sunday this month'),
       desc: planMode===7
-        ? `Swap 2 restaurant visits for home meals. Avg restaurant meal ~$${Math.round(catSpend.food/30/catCount.food*catCount.food)} vs ~$8 home-cooked.`
-        : `Weekly meal prep reduces food costs by 20%. You currently average ${money(catSpend.food/4)}/week on food.`,
-      saving, period: planMode===7 ? '7 days' : '30 days', annual: saving*(365/planMode),
+        ? t('Swap 2 restaurant visits for home meals. Avg restaurant meal ~${n} vs ~$8 home-cooked.', { n: Math.round(catSpend.food/30/catCount.food*catCount.food) })
+        : t('Weekly meal prep reduces food costs by 20%. You currently average {amount}/week on food.', { amount: money(catSpend.food/4) }),
+      saving, period: planMode===7 ? t('7 days') : t('30 days'), annual: saving*(365/planMode),
     });
   }
 
@@ -4996,10 +5002,10 @@ function buildPlan() {
     const base  = Math.max(subSpend, recurTotal);
     const saving = base * (planMode===7 ? 1/30*7 : 1) * 0.25;
     reductions.push({
-      icon:'📱', cat:'Subscriptions', difficulty:'easy',
-      title:'Cancel 1 unused subscription this week',
-      desc:`Review your ${expenses.filter(e=>e.recur&&e.type===`out`).length} recurring charges. Cancel anything you haven't used in 30 days — average savings: ${money(base*0.25/12)}/month.`,
-      saving, period: planMode===7 ? '7 days' : '30 days', annual: saving*(365/planMode),
+      icon:'📱', cat:t('Subscriptions'), difficulty:'easy',
+      title:t('Cancel 1 unused subscription this week'),
+      desc:t("Review your {n} recurring charges. Cancel anything you haven't used in 30 days — average savings: {amount}/month.", { n: expenses.filter(e=>e.recur&&e.type===`out`).length, amount: money(base*0.25/12) }),
+      saving, period: planMode===7 ? t('7 days') : t('30 days'), annual: saving*(365/planMode),
     });
   }
 
@@ -5007,10 +5013,10 @@ function buildPlan() {
   if ((catSpend.transport||0) > 15) {
     const saving = catSpend.transport * (planMode===7 ? 1/30*7 : 1) * 0.30;
     reductions.push({
-      icon:'🚌', cat:'Transport', difficulty:'medium',
-      title: planMode===7 ? 'Use public transit 3× this week' : 'Switch to weekly transit pass',
-      desc:`At ${money(catSpend.transport)}/month on transport, a 30% reduction saves ${money(catSpend.transport*0.30)}/month. Try combining trips and using transit.`,
-      saving, period: planMode===7 ? '7 days' : '30 days', annual: saving*(365/planMode),
+      icon:'🚌', cat:t('Transport'), difficulty:'medium',
+      title: planMode===7 ? t('Use public transit 3× this week') : t('Switch to weekly transit pass'),
+      desc:t('At {amount}/month on transport, a 30% reduction saves {save}/month. Try combining trips and using transit.', { amount: money(catSpend.transport), save: money(catSpend.transport*0.30) }),
+      saving, period: planMode===7 ? t('7 days') : t('30 days'), annual: saving*(365/planMode),
     });
   }
 
@@ -5018,10 +5024,10 @@ function buildPlan() {
   if ((catSpend.shopping||0) > 20) {
     const saving = catSpend.shopping * (planMode===7 ? 1/30*7 : 1) * 0.35;
     reductions.push({
-      icon:'🛍', cat:'Shopping', difficulty:'hard',
-      title: planMode===7 ? '48-hour rule: wait before buying anything >$20' : 'Set a weekly shopping allowance',
-      desc:`Shopping is ${Math.round((catSpend.shopping||0)/total30*100)}% of your spend. A strict waiting rule eliminates most impulse purchases.`,
-      saving, period: planMode===7 ? '7 days' : '30 days', annual: saving*(365/planMode),
+      icon:'🛍', cat:t('Shopping'), difficulty:'hard',
+      title: planMode===7 ? t('48-hour rule: wait before buying anything >$20') : t('Set a weekly shopping allowance'),
+      desc:t('Shopping is {n}% of your spend. A strict waiting rule eliminates most impulse purchases.', { n: Math.round((catSpend.shopping||0)/total30*100) }),
+      saving, period: planMode===7 ? t('7 days') : t('30 days'), annual: saving*(365/planMode),
     });
   }
 
@@ -5032,10 +5038,10 @@ function buildPlan() {
     if (smallTxCount >= 3) {
       const saving = smallTxCount * 4 * (planMode===7?1/4:1);
       reductions.push({
-        icon:'☕', cat:'Small Purchases', difficulty:'easy',
-        title: planMode===7 ? 'Skip 3 coffee shop visits this week' : 'Brew coffee at home on weekdays',
-        desc:`You have ${smallTxCount} small food transactions (<$15) in the last 30 days. Brewing at home saves ~$4/visit — ${money(saving*52/planMode*7)} per year.`,
-        saving, period: planMode===7 ? '7 days' : '30 days', annual: saving*(52),
+        icon:'☕', cat:t('Small Purchases'), difficulty:'easy',
+        title: planMode===7 ? t('Skip 3 coffee shop visits this week') : t('Brew coffee at home on weekdays'),
+        desc:t('You have {n} small food transactions (<$15) in the last 30 days. Brewing at home saves ~$4/visit — {amount} per year.', { n: smallTxCount, amount: money(saving*52/planMode*7) }),
+        saving, period: planMode===7 ? t('7 days') : t('30 days'), annual: saving*(52),
       });
     }
   }
@@ -5050,10 +5056,10 @@ function buildPlan() {
       const over   = Math.max(0, spent - c.budget);
       const saving = over * (planMode===7 ? 7/30 : 1);
       reductions.push({
-        icon: c.emoji, cat: c.label, difficulty: over>50?'hard':'medium',
-        title: `Pause ${c.label} spending ${planMode===7?`this week`:`this month`}`,
-        desc: `You've used ${Math.round(spent/c.budget*100)}% of your ${c.label} budget. Staying under the ${money(c.budget)} cap saves ${money(saving)}.`,
-        saving, period: planMode===7 ? '7 days' : '30 days', annual: saving*(365/planMode),
+        icon: c.emoji, cat: catLabel(k), difficulty: over>50?'hard':'medium',
+        title: planMode===7 ? t('Pause {cat} spending this week', { cat: catLabel(k) }) : t('Pause {cat} spending this month', { cat: catLabel(k) }),
+        desc: t("You've used {n}% of your {cat} budget. Staying under the {budget} cap saves {save}.", { n: Math.round(spent/c.budget*100), cat: catLabel(k), budget: money(c.budget), save: money(saving) }),
+        saving, period: planMode===7 ? t('7 days') : t('30 days'), annual: saving*(365/planMode),
       });
     }
   });
@@ -5062,27 +5068,27 @@ function buildPlan() {
 
   // ─── Habits ───
   const habits = [
-    { icon:'🌅', bg:'var(--accent-bg)', timing:'Every morning', title:'Morning spend check', desc:'Spend 2 minutes reviewing yesterday\'s transactions before any purchases.' },
-    { icon:'🍱', bg:'rgba(253,203,110,.12)', timing:'Sunday evening', title:'Weekly meal prep', desc:'Prepare 3–4 meals for the week. Reduces costly weekday food decisions.' },
-    { icon:'📵', bg:'var(--purple-bg)', timing:'Before checkout', title:'Cart abandonment rule', desc:'Add items to cart, close the tab, return in 24h. Buy only if still needed.' },
-    { icon:'💸', bg:'var(--red-bg)', timing:'Daily cap', title:`Daily spend limit: ${money(targetDaily)}`, desc:`Your personalized daily cap based on a ${Math.round(reductionPct*100)}% reduction target.` },
-    { icon:'📊', bg:'var(--blue-bg)', timing:'Weekly', title:'Saturday spending review', desc:'Review the week\'s categories. Identify 1 area to cut next week.' },
-    { icon:'🔔', bg:'var(--amber-bg)', timing:'At purchase', title:'Pause before every purchase', desc:'Ask: "Is this a need or a want?" For wants >$10, wait 30 minutes.' },
-    { icon:'🎯', bg:'var(--accent-bg)', timing:'End of day', title:'Log every expense same-day', desc:'Same-day logging keeps your plan accurate and spending visible.' },
-    { icon:'🧾', bg:'rgba(85,239,196,.1)', timing:'Monthly', title:'Subscription audit', desc:'Review all recurring charges monthly. Cancel any you didn\'t use actively.' },
+    { icon:'🌅', bg:'var(--accent-bg)', timing:t('Every morning'), title:t('Morning spend check'), desc:t("Spend 2 minutes reviewing yesterday's transactions before any purchases.") },
+    { icon:'🍱', bg:'rgba(253,203,110,.12)', timing:t('Sunday evening'), title:t('Weekly meal prep'), desc:t('Prepare 3–4 meals for the week. Reduces costly weekday food decisions.') },
+    { icon:'📵', bg:'var(--purple-bg)', timing:t('Before checkout'), title:t('Cart abandonment rule'), desc:t('Add items to cart, close the tab, return in 24h. Buy only if still needed.') },
+    { icon:'💸', bg:'var(--red-bg)', timing:t('Daily cap'), title:t('Daily spend limit: {amount}', { amount: money(targetDaily) }), desc:t('Your personalized daily cap based on a {n}% reduction target.', { n: Math.round(reductionPct*100) }) },
+    { icon:'📊', bg:'var(--blue-bg)', timing:t('Weekly'), title:t('Saturday spending review'), desc:t("Review the week's categories. Identify 1 area to cut next week.") },
+    { icon:'🔔', bg:'var(--amber-bg)', timing:t('At purchase'), title:t('Pause before every purchase'), desc:t('Ask: "Is this a need or a want?" For wants >$10, wait 30 minutes.') },
+    { icon:'🎯', bg:'var(--accent-bg)', timing:t('End of day'), title:t('Log every expense same-day'), desc:t('Same-day logging keeps your plan accurate and spending visible.') },
+    { icon:'🧾', bg:'rgba(85,239,196,.1)', timing:t('Monthly'), title:t('Subscription audit'), desc:t("Review all recurring charges monthly. Cancel any you didn't use actively.") },
   ];
 
   // ─── Milestones ───
   const periodSaving  = planSaving * (planMode/30);
   const milestones = [
-    { icon:'🌱', name:'First Save',     amount: 10,              label:'First savings' },
-    { icon:'☕', name:'Coffee Fund',    amount: 30,              label:'30 coffee-free savings' },
-    { icon:'🎬', name:'Movie Night',    amount: 50,              label:'50 saved — treat yourself!' },
-    { icon:'📚', name:'Learning Fund',  amount: 100,             label:'100 milestone' },
-    { icon:'✈️', name:'Trip Starter',  amount: 250,             label:'$250 travel fund' },
-    { icon:'💎', name:'Emergency Fund', amount: 500,             label:'Emergency fund starter' },
-    { icon:'🏆', name:'Goal Crusher',   amount: Math.round(planSaving*3), label:'3-month plan saving' },
-    { icon:'🚀', name:'Freedom Fund',   amount: Math.round(planSaving*12),label:'Annual goal reached' },
+    { icon:'🌱', name:t('First Save'),     amount: 10,              label:t('First savings') },
+    { icon:'☕', name:t('Coffee Fund'),    amount: 30,              label:t('30 coffee-free savings') },
+    { icon:'🎬', name:t('Movie Night'),    amount: 50,              label:t('50 saved — treat yourself!') },
+    { icon:'📚', name:t('Learning Fund'),  amount: 100,             label:t('100 milestone') },
+    { icon:'✈️', name:t('Trip Starter'),  amount: 250,             label:t('$250 travel fund') },
+    { icon:'💎', name:t('Emergency Fund'), amount: 500,             label:t('Emergency fund starter') },
+    { icon:'🏆', name:t('Goal Crusher'),   amount: Math.round(planSaving*3), label:t('3-month plan saving') },
+    { icon:'🚀', name:t('Freedom Fund'),   amount: Math.round(planSaving*12),label:t('Annual goal reached') },
   ].map(m => ({ ...m, unlocked: periodSaving >= m.amount }));
 
   return {
@@ -5094,8 +5100,8 @@ function buildPlan() {
 /* ─── Main render ─── */
 function renderPlanner() {
   if (!expenses.filter(e=>e.type==='out').length) {
-    document.getElementById('pl-hero-title').textContent = 'Add expenses to generate your plan';
-    document.getElementById('pl-hero-sub').textContent   = 'Log at least a few transactions so we can analyse your patterns.';
+    document.getElementById('pl-hero-title').textContent = t('Add expenses to generate your plan');
+    document.getElementById('pl-hero-sub').textContent   = t('Log at least a few transactions so we can analyse your patterns.');
     return;
   }
 
@@ -5107,34 +5113,34 @@ function renderPlanner() {
   planDirty  = false;
 
   const TT2 = { backgroundColor:'#1e2535', titleColor:'#f0f2f7', bodyColor:'#8b93a8', borderColor:'rgba(255,255,255,.07)', borderWidth:1 };
-  const period = planMode === 7 ? '7 days' : '30 days';
+  const period = planMode === 7 ? t('7 days') : t('30 days');
 
   // ── Hero ──
   document.getElementById('pl-hero-title').textContent = planMode===7
-    ? `Your 7-day sprint saves ${money(plan.periodSaving)}`
-    : `Your 30-day plan saves ${money(plan.periodSaving)}`;
+    ? t('Your 7-day sprint saves {amount}', { amount: money(plan.periodSaving) })
+    : t('Your 30-day plan saves {amount}', { amount: money(plan.periodSaving) });
   document.getElementById('pl-hero-sub').textContent =
-    `Reduce total spend by ${Math.round(plan.reductionPct*100)}% — from ${money(plan.total30/30)}/day to ${money(plan.targetDaily)}/day`;
+    t('Reduce total spend by {pct}% — from {before}/day to {after}/day', { pct: Math.round(plan.reductionPct*100), before: money(plan.total30/30), after: money(plan.targetDaily) });
   document.getElementById('pl-hero-chips').innerHTML = [
-    `<span class="chip chip-green">💰 Save ${money(plan.periodSaving)}</span>`,
-    `<span class="chip chip-blue">📅 ${period} plan</span>`,
-    `<span class="chip chip-amber">🎯 ${Math.round(plan.reductionPct*100)}% reduction</span>`,
-    plan.recurTotal?`<span class="chip chip-purple">🔄 ${money(plan.recurTotal)}/mo recurring</span>`:'',
+    `<span class="chip chip-green">${t('💰 Save {amount}', { amount: money(plan.periodSaving) })}</span>`,
+    `<span class="chip chip-blue">${t('📅 {period} plan', { period: period })}</span>`,
+    `<span class="chip chip-amber">${t('🎯 {pct}% reduction', { pct: Math.round(plan.reductionPct*100) })}</span>`,
+    plan.recurTotal?`<span class="chip chip-purple">${t('🔄 {amount}/mo recurring', { amount: money(plan.recurTotal) })}</span>`:'',
   ].filter(Boolean).join('');
   document.getElementById('pl-hero-savings').innerHTML = `
     <div class="plan-savings-ring">
       <div class="plan-savings-ring-val">${money(plan.periodSaving)}</div>
-      <div class="plan-savings-ring-label">to save</div>
+      <div class="plan-savings-ring-label">${t('to save')}</div>
     </div>
-    <div class="plan-savings-period">${period} · ${money(plan.periodSaving*(365/planMode))}/yr</div>`;
+    <div class="plan-savings-period">${period} · ${t('{amount}/yr', { amount: money(plan.periodSaving*(365/planMode)) })}</div>`;
 
   // ── Overview KPIs ──
   const annualSaving = plan.periodSaving * (365/planMode);
   document.getElementById('pl-overview-grid').innerHTML = [
-    { icon:'💰', label:'Plan savings',     value:money(plan.periodSaving),        note:`Over ${period}`,                     noteCol:'var(--accent)' },
-    { icon:'📅', label:'Daily target',     value:money(plan.targetDaily),         note:`Down from ${money(plan.daily30)}/day`, noteCol:'var(--amber)' },
-    { icon:'📈', label:'Annual projection',value:money(annualSaving),            note:`${money(annualSaving/12)}/month avg`,  noteCol:'var(--blue)' },
-    { icon:'🎯', label:'Reduction goal',   value:Math.round(plan.reductionPct*100)+'%', note:`${plan.reductions.length} actions recommended`, noteCol:'var(--text3)' },
+    { icon:'💰', label:t('Plan savings'),     value:money(plan.periodSaving),        note:t('Over {period}', { period: period }),                     noteCol:'var(--accent)' },
+    { icon:'📅', label:t('Daily target'),     value:money(plan.targetDaily),         note:t('Down from {amount}/day', { amount: money(plan.daily30) }), noteCol:'var(--amber)' },
+    { icon:'📈', label:t('Annual projection'),value:money(annualSaving),            note:t('{amount}/month avg', { amount: money(annualSaving/12) }),  noteCol:'var(--blue)' },
+    { icon:'🎯', label:t('Reduction goal'),   value:Math.round(plan.reductionPct*100)+'%', note:t('{n} actions recommended', { n: plan.reductions.length }), noteCol:'var(--text3)' },
   ].map(k=>`<div class="plan-ov-card">
     <div class="plan-ov-icon">${k.icon}</div>
     <div class="plan-ov-label">${k.label}</div>
@@ -5144,9 +5150,9 @@ function renderPlanner() {
 
   // ── Daily/Weekly schedule ──
   const maxCap = Math.max(...plan.schedule.map(d=>d.cap), 1);
-  const typeLabel = { rest:'Lean day', active:'Normal', challenge:'Save day' };
-  document.getElementById('pl-sched-title').innerHTML = (planMode===7 ? '<i class="ti ti-calendar-event" aria-hidden="true"></i> 7-Day Daily Targets' : '<i class="ti ti-calendar-event" aria-hidden="true"></i> 4-Week Budget Schedule');
-  document.getElementById('pl-sched-chip').textContent  = planMode===7 ? 'Adaptive daily' : 'Progressive';
+  const typeLabel = { rest:t('Lean day'), active:t('Normal'), challenge:t('Save day') };
+  document.getElementById('pl-sched-title').innerHTML = '<i class="ti ti-calendar-event" aria-hidden="true"></i> ' + (planMode===7 ? t('7-Day Daily Targets') : t('4-Week Budget Schedule'));
+  document.getElementById('pl-sched-chip').textContent  = planMode===7 ? t('Adaptive daily') : t('Progressive');
   document.getElementById('pl-schedule').innerHTML = plan.schedule.map(d=>{
     const barCol = d.type==='challenge' ? 'var(--accent)' : d.type==='rest' ? 'var(--blue)' : 'var(--amber)';
     const pct    = Math.round(d.cap/maxCap*100);
@@ -5154,7 +5160,7 @@ function renderPlanner() {
       +'<div class="pl-day-label">'+d.label+'</div>'
       +'<div class="pl-day-bar-wrap"><div class="pl-day-bar" style="width:'+pct+'%;background:'+barCol+'"></div></div>'
       +'<div class="pl-day-cap">'+money(d.cap)+'</div>'
-      +'<div class="pl-day-type '+d.type+'">'+(typeLabel[d.type]||'Active')+'</div>'
+      +'<div class="pl-day-type '+d.type+'">'+(typeLabel[d.type]||t('Active'))+'</div>'
       +'</div>';
   }).join('');
 
@@ -5165,8 +5171,8 @@ function renderPlanner() {
     data:{
       labels: plan.schedule.map(d=>d.label),
       datasets:[
-        { label:'Daily cap', data:plan.schedule.map(d=>+d.cap.toFixed(2)), backgroundColor:plan.schedule.map(d=>d.type==='challenge'?'rgba(255,221,51,.8)':d.type==='rest'?'rgba(116,185,255,.6)':'rgba(255,169,77,.6)'), borderRadius:5, borderSkipped:false },
-        { label:'Current avg', data:plan.schedule.map(()=>+(planMode===7?plan.daily30:plan.daily30*7).toFixed(2)), type:'line', borderColor:'rgba(255,107,107,.6)', borderWidth:1.5, borderDash:[5,4], pointRadius:0, fill:false },
+        { label:t('Daily cap'), data:plan.schedule.map(d=>+d.cap.toFixed(2)), backgroundColor:plan.schedule.map(d=>d.type==='challenge'?'rgba(255,221,51,.8)':d.type==='rest'?'rgba(116,185,255,.6)':'rgba(255,169,77,.6)'), borderRadius:5, borderSkipped:false },
+        { label:t('Current avg'), data:plan.schedule.map(()=>+(planMode===7?plan.daily30:plan.daily30*7).toFixed(2)), type:'line', borderColor:'rgba(255,107,107,.6)', borderWidth:1.5, borderDash:[5,4], pointRadius:0, fill:false },
       ]
     },
     options:{responsive:true,maintainAspectRatio:false,
@@ -5176,18 +5182,17 @@ function renderPlanner() {
   });
 
   // ── Category caps ──
-  document.getElementById('pl-caps-chip').textContent = plan.catCaps.length+' caps set';
+  document.getElementById('pl-caps-chip').textContent = t('{n} caps set', { n: plan.catCaps.length });
   document.getElementById('pl-cat-caps').innerHTML = plan.catCaps.slice(0,8).map(c=>{
     const cat    = catOf(c.id);
     const savPct = Math.round((1-c.factor)*100);
     const chipCls = savPct>=30 ? 'chip-red' : savPct>=15 ? 'chip-amber' : 'chip-green';
-    const periodWord = planMode===7 ? 'week' : 'month';
     const oldAmt  = money(planMode===7 ? c.spent30/30*7 : c.spent30);
     return '<div class="pl-cap-row">'
       +'<div class="pl-cap-icon" style="background:'+cat.color+'20">'+cat.emoji+'</div>'
       +'<div class="pl-cap-body">'
-        +'<div class="pl-cap-name">'+cat.label+'</div>'
-        +'<div class="pl-cap-meta">Reduce by '+savPct+'% · Save '+money(c.saving)+' this '+periodWord+'</div>'
+        +'<div class="pl-cap-name" translate="no">'+catLabel(c.id)+'</div>'
+        +'<div class="pl-cap-meta">'+t(planMode===7 ? 'Reduce by {pct}% · Save {amount} this week' : 'Reduce by {pct}% · Save {amount} this month', { pct: savPct, amount: money(c.saving) })+'</div>'
       +'</div>'
       +'<div class="pl-cap-right">'
         +'<div class="pl-cap-new">'+money(c.cap)+'</div>'
@@ -5198,11 +5203,11 @@ function renderPlanner() {
   }).join('');
 
   // ── Reductions ──
-  document.getElementById('pl-red-chip').textContent = plan.reductions.length+' actions';
+  document.getElementById('pl-red-chip').textContent = t('{n} actions', { n: plan.reductions.length });
   document.getElementById('pl-reductions').innerHTML = plan.reductions.slice(0,6).map((r,i)=>{
     const numCls  = i<2 ? 'pl-red-num top' : 'pl-red-num';
     const iconBg  = i===0 ? 'var(--accent-bg)' : i===1 ? 'var(--amber-bg)' : 'var(--bg4)';
-    const diffCap = r.difficulty.charAt(0).toUpperCase()+r.difficulty.slice(1);
+    const diffCap = {easy:t('Easy'),medium:t('Medium'),hard:t('Hard')}[r.difficulty];
     return '<div class="pl-red-card">'
       +'<div class="'+numCls+'">'+(i+1)+'</div>'
       +'<div class="pl-red-icon" style="background:'+iconBg+'">'+r.icon+'</div>'
@@ -5211,14 +5216,14 @@ function renderPlanner() {
         +'<div class="pl-red-desc">'+r.desc+'</div>'
         +'<div class="pl-red-meta">'
           +'<span class="pl-red-difficulty diff-'+r.difficulty+'">'+diffCap+'</span>'
-          +'<span style="font-size:10.5px;color:var(--text3)">'+r.cat+'</span>'
+          +'<span style="font-size:10.5px;color:var(--text3)" translate="no">'+r.cat+'</span>'
           +'<span style="font-size:10.5px;color:var(--text3)">'+r.period+'</span>'
         +'</div>'
       +'</div>'
       +'<div class="pl-red-right">'
         +'<div class="pl-red-save">'+money(r.saving)+'</div>'
-        +'<div class="pl-red-period">saved</div>'
-        +'<div style="font-size:10px;color:var(--text3);margin-top:3px">'+money(r.annual)+'/yr</div>'
+        +'<div class="pl-red-period">'+t('saved')+'</div>'
+        +'<div style="font-size:10px;color:var(--text3);margin-top:3px">'+t('{amount}/yr', { amount: money(r.annual) })+'</div>'
       +'</div>'
       +'</div>';
   }).join('');
@@ -5228,7 +5233,7 @@ function renderPlanner() {
   const months = 12;
   for (let m=0;m<=months;m++) {
     const d = new Date(); d.setMonth(d.getMonth()+m);
-    projLabels.push(d.toLocaleDateString('en',{month:'short',year:'2-digit'}));
+    projLabels.push(d.toLocaleDateString(appLocale(),{month:'short',year:'2-digit'}));
     projData.push(+(plan.periodSaving*(365/planMode)/12*m).toFixed(2));
   }
   const projCtx = document.getElementById('pl-projChart').getContext('2d');
@@ -5236,27 +5241,27 @@ function renderPlanner() {
   projGrad.addColorStop(0,'rgba(255,221,51,.18)'); projGrad.addColorStop(1,'rgba(255,221,51,0)');
   planCharts.proj = new Chart(projCtx,{
     type:'line', data:{labels:projLabels,datasets:[{
-      label:'Cumulative savings', data:projData, borderColor:'rgba(255,221,51,1)',
+      label:t('Cumulative savings'), data:projData, borderColor:'rgba(255,221,51,1)',
       backgroundColor:projGrad, fill:true, tension:.4, pointRadius:3,
       pointBackgroundColor:'rgba(255,221,51,1)', pointBorderColor:'#161b27', pointBorderWidth:2, borderWidth:2
     }]},
     options:{responsive:true,maintainAspectRatio:false,
-      plugins:{legend:{display:false},tooltip:{...TT2,callbacks:{label:c=>'Saved: '+money(c.raw)}}},
+      plugins:{legend:{display:false},tooltip:{...TT2,callbacks:{label:c=>t('Saved: {amount}', { amount: money(c.raw) })}}},
       scales:{x:{grid:{display:false},ticks:{font:{size:10,family:'Plus Jakarta Sans'},color:'#5a6278',maxRotation:0,maxTicksLimit:7}},y:{beginAtZero:true,ticks:{callback:v=>'$'+v,font:{size:10,family:'Plus Jakarta Sans'},color:'#5a6278'},grid:{color:'rgba(255,255,255,.04)'},border:{display:false}}}
     }
   });
-  document.getElementById('pl-proj-chip').textContent = '12-month · '+money(plan.periodSaving*(365/planMode))+'/yr';
+  document.getElementById('pl-proj-chip').textContent = t('12-month · {amount}/yr', { amount: money(plan.periodSaving*(365/planMode)) });
 
   // ── Before vs after bar ──
-  const compLabels = plan.catCaps.slice(0,6).map(c=>catOf(c.id).emoji+' '+catOf(c.id).label);
+  const compLabels = plan.catCaps.slice(0,6).map(c=>catOf(c.id).emoji+' '+unescHtml(catLabel(c.id)));
   const compBefore = plan.catCaps.slice(0,6).map(c=>+(planMode===7?c.spent30/30*7:c.spent30).toFixed(2));
   const compAfter  = plan.catCaps.slice(0,6).map(c=>+c.cap.toFixed(2));
   const compCtx = document.getElementById('pl-compareChart').getContext('2d');
   planCharts.compare = new Chart(compCtx,{
     type:'bar',
     data:{labels:compLabels,datasets:[
-      { label:'Current',  data:compBefore, backgroundColor:'rgba(255,107,107,.45)', borderRadius:4, borderSkipped:false },
-      { label:'Plan cap', data:compAfter,  backgroundColor:'rgba(255,221,51,.6)',    borderRadius:4, borderSkipped:false },
+      { label:t('Current'),  data:compBefore, backgroundColor:'rgba(255,107,107,.45)', borderRadius:4, borderSkipped:false },
+      { label:t('Plan cap'), data:compAfter,  backgroundColor:'rgba(255,221,51,.6)',    borderRadius:4, borderSkipped:false },
     ]},
     options:{responsive:true,maintainAspectRatio:false,
       plugins:{legend:{labels:{color:'#8b93a8',font:{size:11,family:'Plus Jakarta Sans'},boxWidth:10,padding:10}},tooltip:{...TT2,callbacks:{label:c=>c.dataset.label+': '+money(c.raw)}}},
@@ -5265,7 +5270,7 @@ function renderPlanner() {
   });
 
   // ── Habits ──
-  document.getElementById('pl-habit-chip').textContent = plan.habits.length+' daily habits';
+  document.getElementById('pl-habit-chip').textContent = t('{n} daily habits', { n: plan.habits.length });
   document.getElementById('pl-habits').innerHTML = plan.habits.map(h=>{
     return '<div class="pl-habit-card">'
       +'<div class="pl-habit-icon" style="background:'+h.bg+'">'+h.icon+'</div>'
@@ -5319,7 +5324,7 @@ function renderStory() {
   const mk  = storyMonthKey(storyOffset);
   const [yr, mo] = mk.split('-');
   const monthDate = new Date(+yr, +mo-1, 1);
-  const monthName = monthDate.toLocaleString('default',{month:'long', year:'numeric'});
+  const monthName = monthDate.toLocaleString(appLocale(),{month:'long', year:'numeric'});
   const daysInMonth = new Date(+yr, +mo, 0).getDate();
 
   const mOut = expenses.filter(e=>e.date.startsWith(mk) && e.type==='out');
@@ -5332,13 +5337,13 @@ function renderStory() {
   document.getElementById('story-prev').style.opacity = hasPrev ? '' : '0.3';
   document.getElementById('story-next').style.opacity = storyOffset < 0 ? '' : '0.3';
   document.getElementById('story-month-label').textContent = monthName;
-  document.getElementById('story-month-sub').textContent   = mOut.length + ' expense' + (mOut.length!==1?'s':'') + ' · ' + money(mOut.reduce((s,e)=>s+e.amount,0));
+  document.getElementById('story-month-sub').textContent   = t(mOut.length === 1 ? '{n} expense' : '{n} expenses', { n: mOut.length }) + ' · ' + money(mOut.reduce((s,e)=>s+e.amount,0));
 
   if (!mOut.length) {
-    document.getElementById('story-cover-title').textContent = 'No data for ' + monthName;
-    document.getElementById('story-cover-tagline').textContent = 'Add expenses for this month to see your financial story.';
+    document.getElementById('story-cover-title').textContent = t('No data for {month}', { month: monthName });
+    document.getElementById('story-cover-tagline').textContent = t('Add expenses for this month to see your financial story.');
     ['story-ribbon','story-beats','story-calendar','story-top-days','story-best-days','story-trends','story-tx-list','story-grade-card'].forEach(id=>{
-      const el=document.getElementById(id); if(el) el.innerHTML='<div class="empty"><p style="font-size:13px">No data</p></div>';
+      const el=document.getElementById(id); if(el) el.innerHTML='<div class="empty"><p style="font-size:13px">' + t('No data') + '</p></div>';
     });
     return;
   }
@@ -5376,29 +5381,29 @@ function renderStory() {
 
   // ── Cover ──
   const taglines = {
-    A:  'Outstanding discipline — you crushed your financial goals this month.',
-    B:  'Great month overall — small adjustments could make it even better.',
-    C:  'Decent performance — a few categories need attention.',
-    D:  'Over budget in several areas — let\'s build a recovery plan.',
-    F:  'This was a tough month — use the Planner to get back on track.',
+    A:  t('Outstanding discipline — you crushed your financial goals this month.'),
+    B:  t('Great month overall — small adjustments could make it even better.'),
+    C:  t('Decent performance — a few categories need attention.'),
+    D:  t("Over budget in several areas — let's build a recovery plan."),
+    F:  t('This was a tough month — use the Planner to get back on track.'),
   };
   const gradeLetter = grade.letter;
-  document.getElementById('story-eyebrow').innerHTML  = '📖 Monthly Report · ' + monthName;
+  document.getElementById('story-eyebrow').innerHTML  = t('📖 Monthly Report · {month}', { month: monthName });
   document.getElementById('story-cover-title').textContent   = gradeLetter === 'A' || gradeLetter === 'B'
-    ? `A strong month for your finances`
-    : gradeLetter === 'C' ? `A mixed month — some wins, some lessons`
-    : `A challenging month — here\'s what happened`;
+    ? t('A strong month for your finances')
+    : gradeLetter === 'C' ? t('A mixed month — some wins, some lessons')
+    : t("A challenging month — here's what happened");
   document.getElementById('story-cover-tagline').textContent = taglines[gradeLetter] || taglines.C;
   document.getElementById('story-cover-chips').innerHTML = [
-    `<span class="chip chip-${grade.chipCls}">Grade ${gradeLetter}${grade.plus?`+`:``}</span>`,
-    momChg!==null ? `<span class="chip ${momChg<0?`chip-green`:`chip-red`}">${momChg<0?`▼`:`▲`} ${Math.abs(Math.round(momChg))}% vs last month</span>` : '',
-    zeroDays>3    ? `<span class="chip chip-blue">💚 ${zeroDays} no-spend days</span>` : '',
-    totalBud>0 && total<=totalBud ? `<span class="chip chip-green">✓ Under budget</span>` : totalBud>0 ? `<span class="chip chip-red">⚠ Over budget</span>` : '',
+    `<span class="chip chip-${grade.chipCls}">${t('Grade {grade}', { grade: gradeLetter + (grade.plus ? '+' : '') })}</span>`,
+    momChg!==null ? `<span class="chip ${momChg<0?`chip-green`:`chip-red`}">${momChg<0?`▼`:`▲`} ${t('{n}% vs last month', { n: Math.abs(Math.round(momChg)) })}</span>` : '',
+    zeroDays>3    ? `<span class="chip chip-blue">${t('💚 {n} no-spend days', { n: zeroDays })}</span>` : '',
+    totalBud>0 && total<=totalBud ? `<span class="chip chip-green">${t('✓ Under budget')}</span>` : totalBud>0 ? `<span class="chip chip-red">${t('⚠ Over budget')}</span>` : '',
   ].filter(Boolean).join('');
   document.getElementById('story-cover-right').innerHTML = `
     <div class="story-big-number">
       <div class="sbn-val">${money(total)}</div>
-      <div class="sbn-label">Total spent</div>
+      <div class="sbn-label">${t('Total spent')}</div>
     </div>
     <div class="story-cover-grade" style="border-color:${grade.color};color:${grade.color};background:${grade.color}15">
       ${gradeLetter}${grade.plus?`<span style="font-size:18px">+</span>`:``}
@@ -5406,12 +5411,12 @@ function renderStory() {
 
   // ── Stat ribbon ──
   const ribbonItems = [
-    { icon:'💸', label:'Total spent',    value:money(total),         note:momChg!==null?(momChg<0?`▼ ${Math.abs(Math.round(momChg))}% vs last`:`▲ +${Math.round(momChg)}% vs last`):'First tracked month', noteCol:momChg===null?'var(--text3)':momChg<0?'var(--accent)':'var(--red)' },
-    { icon:'📅', label:'Daily average',  value:money(avgDaily),       note:`Over ${daysInMonth} days`,            noteCol:'var(--text3)' },
-    { icon:'🔥', label:'Top spend day',  value:topDay[0].slice(5),    note:money(topDay[1]) + ' on this day',     noteCol:'var(--red)' },
-    { icon:'💚', label:'No-spend days',  value:zeroDays,              note:`${daysInMonth-zeroDays} active days`, noteCol:'var(--accent)' },
-    { icon:'🧾', label:'Transactions',   value:mOut.length,           note:`${catSorted.length} categories`,      noteCol:'var(--text3)' },
-    { icon:'💼', label:'Income',         value:income>0?money(income):'—', note:income>0?'Total income this month':'No income logged', noteCol:income>0?'var(--accent)':'var(--text3)' },
+    { icon:'💸', label:t('Total spent'),    value:money(total),         note:momChg!==null?(momChg<0?t('▼ {n}% vs last', { n: Math.abs(Math.round(momChg)) }):t('▲ +{n}% vs last', { n: Math.round(momChg) })):t('First tracked month'), noteCol:momChg===null?'var(--text3)':momChg<0?'var(--accent)':'var(--red)' },
+    { icon:'📅', label:t('Daily average'),  value:money(avgDaily),       note:t('Over {n} days', { n: daysInMonth }),            noteCol:'var(--text3)' },
+    { icon:'🔥', label:t('Top spend day'),  value:topDay[0].slice(5),    note:t('{amount} on this day', { amount: money(topDay[1]) }),     noteCol:'var(--red)' },
+    { icon:'💚', label:t('No-spend days'),  value:zeroDays,              note:t('{n} active days', { n: daysInMonth-zeroDays }), noteCol:'var(--accent)' },
+    { icon:'🧾', label:t('Transactions'),   value:mOut.length,           note:t('{n} categories', { n: catSorted.length }),      noteCol:'var(--text3)' },
+    { icon:'💼', label:t('Income'),         value:income>0?money(income):'—', note:income>0?t('Total income this month'):t('No income logged'), noteCol:income>0?'var(--accent)':'var(--text3)' },
   ];
   document.getElementById('story-ribbon').innerHTML = ribbonItems.map(r=>`
     <div class="story-ribbon-item">
@@ -5424,36 +5429,36 @@ function renderStory() {
   // ── Story beats ──
   const beats = [
     {
-      color:'var(--red)', icon:'🔥', label:'Biggest spending day',
+      color:'var(--red)', icon:'🔥', label:t('Biggest spending day'),
       value:topDay[0].slice(5)+' — '+money(topDay[1]),
-      desc:`${new Date(topDay[0]).toLocaleDateString(`en`,{weekday:`long`,month:`long`,day:`numeric`})} was your most expensive day. ${mOut.filter(e=>e.date===topDay[0]).length} transactions totalling ${money(topDay[1])}.`,
+      desc:t('{day} was your most expensive day. {n} transactions totalling {amount}.', { day: new Date(topDay[0]).toLocaleDateString(appLocale(),{weekday:`long`,month:`long`,day:`numeric`}), n: mOut.filter(e=>e.date===topDay[0]).length, amount: money(topDay[1]) }),
     },
     bestDay ? {
-      color:'var(--accent-text)', icon:'💚', label:'Best saving day',
+      color:'var(--accent-text)', icon:'💚', label:t('Best saving day'),
       value:bestDay[0].slice(5)+' — '+money(bestDay[1]),
-      desc:`${new Date(bestDay[0]).toLocaleDateString(`en`,{weekday:`long`,month:`long`,day:`numeric`})} was your most frugal day with only ${money(bestDay[1])} spent.`,
+      desc:t('{day} was your most frugal day with only {amount} spent.', { day: new Date(bestDay[0]).toLocaleDateString(appLocale(),{weekday:`long`,month:`long`,day:`numeric`}), amount: money(bestDay[1]) }),
     } : null,
     topCat ? {
-      color:catOf(topCat[0]).color, icon:catOf(topCat[0]).emoji, label:'Top category',
-      value:catOf(topCat[0]).label + ' — ' + money(topCat[1]),
-      desc:`${catOf(topCat[0]).label} accounted for ${Math.round(topCat[1]/total*100)}% of your total spend across ${catCounts[topCat[0]]} transactions.`,
+      color:catOf(topCat[0]).color, icon:catOf(topCat[0]).emoji, label:t('Top category'),
+      value:catLabel(topCat[0]) + ' — ' + money(topCat[1]),
+      desc:t('{cat} accounted for {pct}% of your total spend across {n} transactions.', { cat: catLabel(topCat[0]), pct: Math.round(topCat[1]/total*100), n: catCounts[topCat[0]] }),
     } : null,
     bigTx ? {
-      color:'var(--amber)', icon:'💳', label:'Largest single transaction',
+      color:'var(--amber)', icon:'💳', label:t('Largest single transaction'),
       value:bigTx.name + ' — ' + money(bigTx.amount),
-      desc:`Your biggest single expense on ${bigTx.date}. This represents ${Math.round(bigTx.amount/total*100)}% of your monthly total.`,
+      desc:t('Your biggest single expense on {date}. This represents {pct}% of your monthly total.', { date: bigTx.date, pct: Math.round(bigTx.amount/total*100) }),
     } : null,
     zeroDays > 0 ? {
-      color:'var(--blue)', icon:'🎯', label:'No-spend days',
-      value:zeroDays + ' day' + (zeroDays!==1?'s':'') + ' at $0',
-      desc:`You logged zero spending on ${zeroDays} day${zeroDays!==1?`s`:``} this month — that's impressive financial discipline!`,
+      color:'var(--blue)', icon:'🎯', label:t('No-spend days'),
+      value:t(zeroDays === 1 ? '{n} day at $0' : '{n} days at $0', { n: zeroDays }),
+      desc:t(zeroDays === 1 ? "You logged zero spending on {n} day this month — that's impressive financial discipline!" : "You logged zero spending on {n} days this month — that's impressive financial discipline!", { n: zeroDays }),
     } : null,
     momChg !== null ? {
-      color:momChg<0?'var(--accent)':'var(--red)', icon:momChg<0?'📉':'📈', label:'Month-over-month change',
-      value:(momChg<0?'▼ ':'▲ +') + Math.abs(Math.round(momChg)) + '% vs last month',
+      color:momChg<0?'var(--accent)':'var(--red)', icon:momChg<0?'📉':'📈', label:t('Month-over-month change'),
+      value:(momChg<0?'▼ ':'▲ +') + t('{n}% vs last month', { n: Math.abs(Math.round(momChg)) }),
       desc:momChg<0
-        ? `You spent ${money(prevTotal-total)} less than last month (${money(prevTotal)}). Keep the momentum!`
-        : `Spending rose ${money(total-prevTotal)} above last month's ${money(prevTotal)}.`,
+        ? t('You spent {diff} less than last month ({prev}). Keep the momentum!', { diff: money(prevTotal-total), prev: money(prevTotal) })
+        : t("Spending rose {diff} above last month's {prev}.", { diff: money(total-prevTotal), prev: money(prevTotal) }),
     } : null,
   ].filter(Boolean);
   document.getElementById('story-beats').innerHTML = beats.map(b=>`
@@ -5470,14 +5475,14 @@ function renderStory() {
 
   // ── Category bar chart ──
   const catCtx = document.getElementById('story-catBar').getContext('2d');
-  const catLabels = catSorted.slice(0,7).map(([c])=>catOf(c).emoji+' '+catOf(c).label);
+  const catLabels = catSorted.slice(0,7).map(([c])=>catOf(c).emoji+' '+unescHtml(catLabel(c)));
   const catVals   = catSorted.slice(0,7).map(([,v])=>+v.toFixed(2));
   const catBudgets = catSorted.slice(0,7).map(([c])=>categories[c]?.budget||0);
   storyCharts.catBar = new Chart(catCtx, {
     type:'bar',
     data:{ labels:catLabels, datasets:[
-      { label:'Spent',  data:catVals,    backgroundColor:catSorted.slice(0,7).map(([c])=>catOf(c).color+'cc'), borderRadius:4, borderSkipped:false },
-      { label:'Budget', data:catBudgets, backgroundColor:'rgba(255,255,255,.06)', borderRadius:4, borderSkipped:false, borderWidth:1, borderColor:'rgba(255,255,255,.15)' },
+      { label:t('Spent'),  data:catVals,    backgroundColor:catSorted.slice(0,7).map(([c])=>catOf(c).color+'cc'), borderRadius:4, borderSkipped:false },
+      { label:t('Budget'), data:catBudgets, backgroundColor:'rgba(255,255,255,.06)', borderRadius:4, borderSkipped:false, borderWidth:1, borderColor:'rgba(255,255,255,.15)' },
     ]},
     options:{ responsive:true, maintainAspectRatio:false,
       plugins:{ legend:{labels:{color:'#8b93a8',font:{size:11,family:'Plus Jakarta Sans'},boxWidth:10,padding:10}}, tooltip:{backgroundColor:'#1e2535',titleColor:'#f0f2f7',bodyColor:'#8b93a8',borderColor:'rgba(255,255,255,.07)',borderWidth:1,callbacks:{label:c=>c.dataset.label+': '+money(c.raw)}} },
@@ -5495,8 +5500,8 @@ function renderStory() {
   storyCharts.trend = new Chart(trendCtx, {
     type:'line',
     data:{ labels:trendLabels, datasets:[
-      { label:'Daily spend', data:trendVals, borderColor:'rgba(255,221,51,1)', backgroundColor:trendGrad, fill:true, tension:.3, pointRadius:trendVals.length>20?0:2, borderWidth:2 },
-      { label:'7-day avg',   data:rolling7,  borderColor:'rgba(255,169,77,.7)', borderWidth:1.5, borderDash:[4,3], pointRadius:0, fill:false },
+      { label:t('Daily spend'), data:trendVals, borderColor:'rgba(255,221,51,1)', backgroundColor:trendGrad, fill:true, tension:.3, pointRadius:trendVals.length>20?0:2, borderWidth:2 },
+      { label:t('7-day avg'),   data:rolling7,  borderColor:'rgba(255,169,77,.7)', borderWidth:1.5, borderDash:[4,3], pointRadius:0, fill:false },
     ]},
     options:{ responsive:true, maintainAspectRatio:false,
       plugins:{ legend:{labels:{color:'#8b93a8',font:{size:10,family:'Plus Jakarta Sans'},boxWidth:10,padding:10}}, tooltip:{backgroundColor:'#1e2535',titleColor:'#f0f2f7',bodyColor:'#8b93a8',borderColor:'rgba(255,255,255,.07)',borderWidth:1,callbacks:{label:c=>c.dataset.label+': '+money(c.raw)}} },
@@ -5505,7 +5510,7 @@ function renderStory() {
   });
 
   // ── Day-of-week ──
-  const dowLabels=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  const dowLabels=[t('Sun'),t('Mon'),t('Tue'),t('Wed'),t('Thu'),t('Fri'),t('Sat')];
   const dowTotals=Array(7).fill(0), dowCounts=Array(7).fill(0);
   mOut.forEach(e=>{ const d=new Date(e.date).getDay(); dowTotals[d]+=e.amount; dowCounts[d]++; });
   const dowAvgs = dowTotals.map((t,i)=>dowCounts[i]>0?+(t/dowCounts[i]).toFixed(2):0);
@@ -5513,9 +5518,9 @@ function renderStory() {
   const dowCtx  = document.getElementById('story-dowBar').getContext('2d');
   storyCharts.dow = new Chart(dowCtx, {
     type:'bar',
-    data:{ labels:dowLabels, datasets:[{ label:'Avg spend', data:dowAvgs, backgroundColor:dowAvgs.map(v=>v===Math.max(...dowAvgs)?'rgba(255,221,51,.9)':v>dowMax*0.7?'rgba(255,169,77,.7)':'rgba(116,185,255,.5)'), borderRadius:5, borderSkipped:false }] },
+    data:{ labels:dowLabels, datasets:[{ label:t('Avg spend'), data:dowAvgs, backgroundColor:dowAvgs.map(v=>v===Math.max(...dowAvgs)?'rgba(255,221,51,.9)':v>dowMax*0.7?'rgba(255,169,77,.7)':'rgba(116,185,255,.5)'), borderRadius:5, borderSkipped:false }] },
     options:{ responsive:true, maintainAspectRatio:false,
-      plugins:{ legend:{display:false}, tooltip:{backgroundColor:'#1e2535',titleColor:'#f0f2f7',bodyColor:'#8b93a8',borderColor:'rgba(255,255,255,.07)',borderWidth:1,callbacks:{label:c=>'Avg: '+money(c.raw)+(dowCounts[c.dataIndex]?` (${dowCounts[c.dataIndex]} tx)`:'')}} },
+      plugins:{ legend:{display:false}, tooltip:{backgroundColor:'#1e2535',titleColor:'#f0f2f7',bodyColor:'#8b93a8',borderColor:'rgba(255,255,255,.07)',borderWidth:1,callbacks:{label:c=>t('Avg: {amount}', { amount: money(c.raw) })+(dowCounts[c.dataIndex]?' '+t('({n} tx)', { n: dowCounts[c.dataIndex] }):'')}} },
       scales:{ x:{grid:{display:false},ticks:{font:{size:11,family:'Plus Jakarta Sans'},color:'#5a6278'}}, y:{display:false,beginAtZero:true} }
     }
   });
@@ -5526,11 +5531,11 @@ function renderStory() {
     ? topDays.map(([d,v],i)=>`
       <div class="story-day-row">
         <div class="story-day-rank ${[`r1`,`r2`,`r3`,``][i]||``}">${i+1}</div>
-        <div style="flex:1;min-width:0"><div class="story-day-date">${new Date(d).toLocaleDateString(`en`,{weekday:`short`,month:`short`,day:`numeric`})}</div><div style="font-size:10.5px;color:var(--text3)">${mOut.filter(e=>e.date===d).length} tx</div></div>
+        <div style="flex:1;min-width:0"><div class="story-day-date">${new Date(d).toLocaleDateString(appLocale(),{weekday:`short`,month:`short`,day:`numeric`})}</div><div style="font-size:10.5px;color:var(--text3)">${t('{n} tx', { n: mOut.filter(e=>e.date===d).length })}</div></div>
         <div class="story-day-bar-wrap"><div class="story-day-bar" style="width:${Math.round(v/topDays[0][1]*100)}%;background:var(--red)"></div></div>
         <div class="story-day-amt" style="color:var(--text1)">${money(v)}</div>
       </div>`).join('')
-    : '<div class="empty"><p>No data</p></div>';
+    : '<div class="empty"><p>' + t('No data') + '</p></div>';
 
   // ── Best saving days ──
   const bestDays = [...spendDays].sort((a,b)=>a[1]-b[1]).slice(0,4);
@@ -5538,25 +5543,25 @@ function renderStory() {
     ? bestDays.map(([d,v],i)=>`
       <div class="story-day-row">
         <div class="story-day-rank ${[`r1`,`r2`,`r3`,``][i]||``}">${i+1}</div>
-        <div style="flex:1;min-width:0"><div class="story-day-date">${new Date(d).toLocaleDateString(`en`,{weekday:`short`,month:`short`,day:`numeric`})}</div><div style="font-size:10.5px;color:var(--text3)">${mOut.filter(e=>e.date===d).length} tx</div></div>
+        <div style="flex:1;min-width:0"><div class="story-day-date">${new Date(d).toLocaleDateString(appLocale(),{weekday:`short`,month:`short`,day:`numeric`})}</div><div style="font-size:10.5px;color:var(--text3)">${t('{n} tx', { n: mOut.filter(e=>e.date===d).length })}</div></div>
         <div class="story-day-bar-wrap"><div class="story-day-bar" style="width:${Math.round(v/bestDays[bestDays.length-1][1]*100)}%;background:var(--accent)"></div></div>
         <div class="story-day-amt" style="color:var(--accent-text)">${money(v)}</div>
       </div>`).join('')
-    : '<div class="empty"><p>No data</p></div>';
+    : '<div class="empty"><p>' + t('No data') + '</p></div>';
 
   // ── Unusual trends ──
   const trendItems = buildUnusualTrends(mOut, prevOut, total, prevTotal, catTotals, catSorted, zeroDays);
   document.getElementById('story-trends').innerHTML = trendItems.length
-    ? trendItems.map(t=>`
+    ? trendItems.map(ti=>`
       <div class="story-trend-row">
-        <div class="story-trend-icon" style="background:${t.bg}">${t.icon}</div>
-        <div><div class="story-trend-title">${t.title}</div><div class="story-trend-desc">${t.desc}</div></div>
+        <div class="story-trend-icon" style="background:${ti.bg}">${ti.icon}</div>
+        <div><div class="story-trend-title">${ti.title}</div><div class="story-trend-desc">${ti.desc}</div></div>
       </div>`).join('')
-    : '<div class="empty"><p>Add more data to surface trends.</p></div>';
+    : '<div class="empty"><p>' + t('Add more data to surface trends.') + '</p></div>';
 
   // ── Transaction list ──
   const sorted = [...mOut].sort((a,b)=>b.date.localeCompare(a.date));
-  document.getElementById('story-tx-sub').textContent  = monthName + ' transactions';
+  document.getElementById('story-tx-sub').textContent  = t('{month} transactions', { month: monthName });
   document.getElementById('story-tx-count').textContent = mOut.length;
   document.getElementById('story-tx-list').innerHTML    = sorted.map(e=>txCard(e,true)).join('');
 
@@ -5568,7 +5573,7 @@ function renderStory() {
 function renderStoryCalendar(mk, daysInMonth, dayTotals, maxDay) {
   const [yr, mo] = mk.split('-').map(Number);
   const firstDow = new Date(yr, mo-1, 1).getDay();
-  const DAYS = ['S','M','T','W','T','F','S'];
+  const DAYS = Array.from({ length: 7 }, (_, i) => new Date(2023, 0, 1 + i).toLocaleDateString(appLocale(), { weekday: 'narrow' }));   // 1 Jan 2023 = Sunday
   const heatColors = function(v) {
     if (v === 0) return 'var(--bg3)';
     const p = v / maxDay;
@@ -5621,12 +5626,12 @@ function renderStoryCalendar(mk, daysInMonth, dayTotals, maxDay) {
 
   // Legend
   const legendColors = ['rgba(255,221,51,.15)','rgba(255,221,51,.4)','rgba(255,169,77,.6)','rgba(255,107,107,.7)','rgba(255,107,107,.9)'];
-  html += '<div class="story-cal-legend"><span>Less</span><div class="story-cal-legend-cells">';
+  html += '<div class="story-cal-legend"><span>' + t('Less') + '</span><div class="story-cal-legend-cells">';
   legendColors.forEach(function(c){ html += '<div style="width:12px;height:12px;border-radius:2px;background:'+c+'"></div>'; });
-  html += '</div><span>More</span></div>';
+  html += '</div><span>' + t('More') + '</span></div>';
 
   calEl.innerHTML = html;
-  document.getElementById('story-cal-chip').textContent = 'Max: '+money(maxDay)+'/day';
+  document.getElementById('story-cal-chip').textContent = t('Max: {amount}/day', { amount: money(maxDay) });
 }
 
 /* ── Unusual trends builder ── */
@@ -5634,22 +5639,22 @@ function buildUnusualTrends(mOut, prevOut, total, prevTotal, catTotals, catSorte
   const items = [];
   // 1. Biggest category share
   if (catSorted.length && catSorted[0][1]/total > 0.45)
-    items.push({ icon:'⚠️', bg:'var(--amber-bg)', title:'Category concentration', desc:`${catOf(catSorted[0][0]).label} is ${Math.round(catSorted[0][1]/total*100)}% of spending — very concentrated.` });
+    items.push({ icon:'⚠️', bg:'var(--amber-bg)', title:t('Category concentration'), desc:t('{cat} is {n}% of spending — very concentrated.', { cat: catLabel(catSorted[0][0]), n: Math.round(catSorted[0][1]/total*100) }) });
   // 2. Weekend vs weekday
   const wkend = mOut.filter(e=>{const d=new Date(e.date).getDay();return d===0||d===6;});
   const wkday = mOut.filter(e=>{const d=new Date(e.date).getDay();return d>0&&d<6;});
   if (wkend.length>=3 && wkday.length>=5) {
     const wa=wkend.reduce((s,e)=>s+e.amount,0)/wkend.length, wda=wkday.reduce((s,e)=>s+e.amount,0)/wkday.length;
-    if (wa>wda*1.5) items.push({ icon:'📅', bg:'var(--blue-bg)', title:'Weekend splurge pattern', desc:`Weekend avg tx (${money(wa)}) is ${Math.round(wa/wda*100-100)}% higher than weekdays (${money(wda)}).` });
+    if (wa>wda*1.5) items.push({ icon:'📅', bg:'var(--blue-bg)', title:t('Weekend splurge pattern'), desc:t('Weekend avg tx ({weekend}) is {n}% higher than weekdays ({weekday}).', { weekend: money(wa), n: Math.round(wa/wda*100-100), weekday: money(wda) }) });
   }
   // 3. Month-over-month spike per category
   const prevCatTotals = {};
   prevOut.forEach(e=>{ prevCatTotals[e.cat]=(prevCatTotals[e.cat]||0)+e.amount; });
-  catSorted.forEach(([c,v])=>{ if(prevCatTotals[c]&&v>prevCatTotals[c]*1.5) items.push({ icon:catOf(c).emoji, bg:catOf(c).color+'25', title:`${catOf(c).label} spike`, desc:`Up ${Math.round((v/prevCatTotals[c]-1)*100)}% from last month (${money(prevCatTotals[c])} → ${money(v)}).` }); });
+  catSorted.forEach(([c,v])=>{ if(prevCatTotals[c]&&v>prevCatTotals[c]*1.5) items.push({ icon:catOf(c).emoji, bg:catOf(c).color+'25', title:t('{cat} spike', { cat: catLabel(c) }), desc:t('Up {n}% from last month ({before} → {now}).', { n: Math.round((v/prevCatTotals[c]-1)*100), before: money(prevCatTotals[c]), now: money(v) }) }); });
   // 4. No-spend streak
-  if (zeroDays >= 5) items.push({ icon:'🏆', bg:'var(--accent-bg)', title:`${zeroDays}-day no-spend streak potential`, desc:`You had ${zeroDays} days with zero spending — great financial control!` });
+  if (zeroDays >= 5) items.push({ icon:'🏆', bg:'var(--accent-bg)', title:t('{n}-day no-spend streak potential', { n: zeroDays }), desc:t('You had {n} days with zero spending — great financial control!', { n: zeroDays }) });
   // 5. Positive MoM
-  if (prevTotal>0 && total<prevTotal*0.85) items.push({ icon:'🎉', bg:'var(--accent-bg)', title:'Best month in a while!', desc:`Spending dropped ${Math.round((1-total/prevTotal)*100)}% vs last month — your best performance recently.` });
+  if (prevTotal>0 && total<prevTotal*0.85) items.push({ icon:'🎉', bg:'var(--accent-bg)', title:t('Best month in a while!'), desc:t('Spending dropped {n}% vs last month — your best performance recently.', { n: Math.round((1-total/prevTotal)*100) }) });
   return items.slice(0,5);
 }
 
@@ -5657,10 +5662,10 @@ function buildUnusualTrends(mOut, prevOut, total, prevTotal, catTotals, catSorte
 function renderGradeCard(grade, total, totalBud, momChg, zeroDays, daysInMonth, mOut, avgDaily) {
   const el = document.getElementById('story-grade-card');
   const criteria = [
-    { label:'Budget adherence',    score:totalBud>0 ? (total<=totalBud?25:total<=totalBud*1.1?18:total<=totalBud*1.25?10:4) : 15, max:25, note:totalBud>0?(total<=totalBud?'Under budget ✓':`${Math.round((total/totalBud-1)*100)}% over`):'No budget set' },
-    { label:'Month-over-month',    score:momChg===null?15:momChg<=-10?25:momChg<0?20:momChg<5?15:momChg<15?10:5, max:25, note:momChg===null?'No prev month':momChg<0?`▼ ${Math.abs(Math.round(momChg))}% vs last month`:`▲ +${Math.round(momChg)}% vs last month` },
-    { label:'No-spend discipline',  score:Math.min(25, zeroDays*3), max:25, note:`${zeroDays} days with $0 spend` },
-    { label:'Spending consistency', score:(() => { const vals=Array.from({length:daysInMonth},(_,i)=>{const ds=`${storyMonthKey(storyOffset)}-${String(i+1).padStart(2,`0`)}`;return mOut.filter(e=>e.date===ds).reduce((s,e)=>s+e.amount,0);}); const mean=vals.reduce((s,v)=>s+v,0)/vals.length; const std=Math.sqrt(vals.reduce((s,v)=>s+(v-mean)**2,0)/vals.length); const cv=mean>0?std/mean:0; return cv<0.5?25:cv<0.8?20:cv<1.2?14:cv<1.8?8:4; })(), max:25, note:'Daily spend variance' },
+    { label:t('Budget adherence'),    score:totalBud>0 ? (total<=totalBud?25:total<=totalBud*1.1?18:total<=totalBud*1.25?10:4) : 15, max:25, note:totalBud>0?(total<=totalBud?t('Under budget ✓'):t('{n}% over', { n: Math.round((total/totalBud-1)*100) })):t('No budget set') },
+    { label:t('Month-over-month'),    score:momChg===null?15:momChg<=-10?25:momChg<0?20:momChg<5?15:momChg<15?10:5, max:25, note:momChg===null?t('No prev month'):(momChg<0?'▼ ':'▲ +') + t('{n}% vs last month', { n: Math.abs(Math.round(momChg)) }) },
+    { label:t('No-spend discipline'),  score:Math.min(25, zeroDays*3), max:25, note:t('{n} days with $0 spend', { n: zeroDays }) },
+    { label:'Spending consistency', score:(() => { const vals=Array.from({length:daysInMonth},(_,i)=>{const ds=`${storyMonthKey(storyOffset)}-${String(i+1).padStart(2,`0`)}`;return mOut.filter(e=>e.date===ds).reduce((s,e)=>s+e.amount,0);}); const mean=vals.reduce((s,v)=>s+v,0)/vals.length; const std=Math.sqrt(vals.reduce((s,v)=>s+(v-mean)**2,0)/vals.length); const cv=mean>0?std/mean:0; return cv<0.5?25:cv<0.8?20:cv<1.2?14:cv<1.8?8:4; })(), max:25, note:t('Daily spend variance') },
   ];
   const totalScore = criteria.reduce((s,c)=>s+c.score, 0);
   el.innerHTML = `
@@ -5672,7 +5677,7 @@ function renderGradeCard(grade, total, totalBud, momChg, zeroDays, daysInMonth, 
       <div style="text-align:center">
         <div class="story-grade-title">${grade.title}</div>
         <div class="story-grade-subtitle">${grade.subtitle}</div>
-        <div style="font-size:11px;color:var(--text3);margin-top:6px">Score: ${totalScore}/100</div>
+        <div style="font-size:11px;color:var(--text3);margin-top:6px">${t('Score: {n}/100', { n: totalScore })}</div>
       </div>
       <div class="story-grade-breakdown" style="width:100%">
         ${criteria.map(c=>`<div class="story-grade-criterion">
@@ -5689,14 +5694,14 @@ function computeMonthGrade(total, totalBud, momChg, zeroDays, daysInMonth, mOut)
   if (momChg!==null) score += (momChg<=-15?15:momChg<=-5?10:momChg<0?5:momChg<10?0:momChg<20?-5:-12);
   score += Math.min(15, zeroDays * 2);
   const grades = [
-    { min:90, letter:'A', plus:true,  color:'#6366F1', chipCls:'green',  title:'Outstanding!',   subtitle:'Exceptional financial control this month.' },
-    { min:80, letter:'A', plus:false, color:'#6366F1', chipCls:'green',  title:'Excellent',       subtitle:'Strong discipline across the board.' },
-    { min:70, letter:'B', plus:true,  color:'#74b9ff', chipCls:'blue',   title:'Very Good',       subtitle:'Above average performance with minor areas to improve.' },
-    { min:60, letter:'B', plus:false, color:'#74b9ff', chipCls:'blue',   title:'Good',            subtitle:'Solid month — a few tweaks would push you higher.' },
-    { min:50, letter:'C', plus:true,  color:'#ffa94d', chipCls:'amber',  title:'Average',         subtitle:'Some categories need attention this month.' },
-    { min:40, letter:'C', plus:false, color:'#ffa94d', chipCls:'amber',  title:'Below Average',   subtitle:'Several spending patterns to address.' },
-    { min:30, letter:'D', plus:false, color:'#ff6b6b', chipCls:'red',    title:'Poor',            subtitle:'Significant overspending detected.' },
-    { min:0,  letter:'F', plus:false, color:'#ff6b6b', chipCls:'red',    title:'Needs Work',      subtitle:'A tough month — check the Planner for recovery.' },
+    { min:90, letter:'A', plus:true,  color:'#6366F1', chipCls:'green',  title:t('Outstanding!'),   subtitle:t('Exceptional financial control this month.') },
+    { min:80, letter:'A', plus:false, color:'#6366F1', chipCls:'green',  title:t('Excellent'),       subtitle:t('Strong discipline across the board.') },
+    { min:70, letter:'B', plus:true,  color:'#74b9ff', chipCls:'blue',   title:t('Very Good'),       subtitle:t('Above average performance with minor areas to improve.') },
+    { min:60, letter:'B', plus:false, color:'#74b9ff', chipCls:'blue',   title:t('Good'),            subtitle:t('Solid month — a few tweaks would push you higher.') },
+    { min:50, letter:'C', plus:true,  color:'#ffa94d', chipCls:'amber',  title:t('Average'),         subtitle:t('Some categories need attention this month.') },
+    { min:40, letter:'C', plus:false, color:'#ffa94d', chipCls:'amber',  title:t('Below Average'),   subtitle:t('Several spending patterns to address.') },
+    { min:30, letter:'D', plus:false, color:'#ff6b6b', chipCls:'red',    title:t('Poor'),            subtitle:t('Significant overspending detected.') },
+    { min:0,  letter:'F', plus:false, color:'#ff6b6b', chipCls:'red',    title:t('Needs Work'),      subtitle:t('A tough month — check the Planner for recovery.') },
   ];
   return grades.find(g=>score>=g.min) || grades[grades.length-1];
 }
@@ -5704,13 +5709,13 @@ function computeMonthGrade(total, totalBud, momChg, zeroDays, daysInMonth, mOut)
 /* ── Export infographic as PNG ── */
 async function exportStoryPNG() {
   const btn = document.getElementById('story-export-btn');
-  btn.textContent = '⏳ Generating…';
+  btn.textContent = t('⏳ Generating…');
   btn.disabled = true;
 
   const mk = storyMonthKey(storyOffset);
   const [yr, mo] = mk.split('-');
   const monthDate = new Date(+yr, +mo-1, 1);
-  const monthName = monthDate.toLocaleString('default',{month:'long', year:'numeric'});
+  const monthName = monthDate.toLocaleString(appLocale(),{month:'long', year:'numeric'});
   const mOut = expenses.filter(e=>e.date.startsWith(mk) && e.type==='out');
   const total = mOut.reduce((s,e)=>s+e.amount, 0);
   const grade = computeMonthGrade(total, Object.values(categories).reduce((s,c)=>s+(c.budget||0),0), null, 0, new Date(+yr,+mo,0).getDate(), mOut);
@@ -5748,14 +5753,14 @@ async function exportStoryPNG() {
   ctx.fillStyle='#FFDD33';
   ctx.font='bold 15px sans-serif'; ctx.fillText('💰 SpendWise', 40,52);
   ctx.fillStyle='rgba(255,255,255,.35)';
-  ctx.font='12px sans-serif'; ctx.fillText('Monthly Financial Story', 40,72);
+  ctx.font='12px sans-serif'; ctx.fillText(t('Monthly Financial Story'), 40,72);
 
   // Month title
   ctx.fillStyle='#f0f2f7';
   ctx.font='bold 34px sans-serif';
   ctx.textAlign='center'; ctx.fillText(monthName, W/2, 60);
   ctx.fillStyle='rgba(255,255,255,.45)';
-  ctx.font='13px sans-serif'; ctx.fillText('Generated by SpendWise · '+new Date().toLocaleDateString(), W/2, 82);
+  ctx.font='13px sans-serif'; ctx.fillText(t('Generated by SpendWise · {date}', { date: new Date().toLocaleDateString(appLocale()) }), W/2, 82);
   ctx.textAlign='left';
 
   // Grade badge
@@ -5765,15 +5770,15 @@ async function exportStoryPNG() {
   roundRect(ctx,W-140,16,100,88,12); ctx.stroke();
   ctx.fillStyle=grade.color;
   ctx.font='bold 40px monospace'; ctx.textAlign='center'; ctx.fillText(grade.letter,W-90,72);
-  ctx.font='bold 11px sans-serif'; ctx.fillText('GRADE',W-90,90);
+  ctx.font='bold 11px sans-serif'; ctx.fillText(t('GRADE'),W-90,90);
   ctx.textAlign='left';
 
   // ── Stat row ──
   const stats = [
-    {label:'TOTAL SPENT', val:money(total)},
-    {label:'DAILY AVG',   val:money(avgDaily)},
-    {label:'TRANSACTIONS',val:mOut.length},
-    {label:'CATEGORIES',  val:catSorted.length},
+    {label:t('TOTAL SPENT'), val:money(total)},
+    {label:t('DAILY AVG'),   val:money(avgDaily)},
+    {label:t('TRANSACTIONS'),val:mOut.length},
+    {label:t('CATEGORIES'),  val:catSorted.length},
   ];
   const statW = (W-80)/4;
   stats.forEach((s,i)=>{
@@ -5793,8 +5798,8 @@ async function exportStoryPNG() {
   // ── Spending heatmap ──
   const calY=250, calX=40, cellW=Math.floor((W/2-calX-20)/7), cellH=cellW;
   ctx.fillStyle='rgba(255,255,255,.55)';
-  ctx.font='bold 13px sans-serif'; ctx.fillText('📅 Spending Calendar', calX, calY-10);
-  const DAYS_SHORT=['S','M','T','W','T','F','S'];
+  ctx.font='bold 13px sans-serif'; ctx.fillText(t('📅 Spending Calendar'), calX, calY-10);
+  const DAYS_SHORT=Array.from({ length: 7 }, (_, i) => new Date(2023, 0, 1 + i).toLocaleDateString(appLocale(), { weekday: 'narrow' }));
   const firstDow = new Date(+yr,+mo-1,1).getDay();
   let cells2=[...Array(firstDow).fill(null)];
   for(let d=1;d<=daysInMonth;d++) cells2.push({d,v:dayTotals[`${mk}-${String(d).padStart(2,`0`)}`]||0});
@@ -5814,7 +5819,7 @@ async function exportStoryPNG() {
   // ── Category bars ──
   const barX=W/2+10, barY=250, barW=W/2-50, barH=280;
   ctx.fillStyle='rgba(255,255,255,.55)';
-  ctx.font='bold 13px sans-serif'; ctx.fillText('🏷 Category Breakdown', barX, barY-10);
+  ctx.font='bold 13px sans-serif'; ctx.fillText(t('🏷 Category Breakdown'), barX, barY-10);
   const topCats=catSorted.slice(0,7);
   const barItemH=barH/topCats.length;
   topCats.forEach(([c,v],i)=>{
@@ -5823,14 +5828,14 @@ async function exportStoryPNG() {
     ctx.fillStyle='rgba(255,255,255,.05)'; roundRect(ctx,barX,by,barW,bh,5); ctx.fill();
     ctx.fillStyle=cat.color+'cc'; roundRect(ctx,barX,by,Math.max(6,barW*pct),bh,5); ctx.fill();
     ctx.fillStyle='rgba(255,255,255,.8)'; ctx.font='bold 11px sans-serif';
-    ctx.fillText(cat.emoji+' '+cat.label, barX+8, by+bh/2+4);
+    ctx.fillText(cat.emoji+' '+unescHtml(catLabel(c)), barX+8, by+bh/2+4);
     ctx.textAlign='right'; ctx.fillText(money(v), barX+barW-8, by+bh/2+4); ctx.textAlign='left';
   });
 
   // ── Daily trend sparkline ──
   const spkX=40, spkY=570, spkW=W-80, spkH=110;
   ctx.fillStyle='rgba(255,255,255,.55)';
-  ctx.font='bold 13px sans-serif'; ctx.fillText('📈 Daily Spending Trend', spkX, spkY-10);
+  ctx.font='bold 13px sans-serif'; ctx.fillText(t('📈 Daily Spending Trend'), spkX, spkY-10);
   const vals=Array.from({length:daysInMonth},(_,i)=>dayTotals[`${mk}-${String(i+1).padStart(2,`0`)}`]||0);
   const spkMax=Math.max(...vals,1);
   ctx.strokeStyle='rgba(255,221,51,.15)'; ctx.lineWidth=1;
@@ -5847,9 +5852,9 @@ async function exportStoryPNG() {
   // ── Story highlights ──
   const hilY=710, hilX=40, hilW=(W-80)/3-10;
   const highlights=[
-    {icon:'🔥', label:'Top Spend Day', val:Object.entries(dayTotals).sort((a,b)=>b[1]-a[1])[0]?.[0]?.slice(8)+' — '+money(Math.max(...Object.values(dayTotals)))},
-    {icon:'💚', label:'Best Save Day',  val:(()=>{const s=Object.entries(dayTotals).filter(([,v])=>v>0).sort((a,b)=>a[1]-b[1])[0];return s?s[0].slice(8)+' — '+money(s[1]):'No data';})()},
-    {icon:'🏆', label:'Top Category',   val:catSorted[0]?catOf(catSorted[0][0]).label+' '+money(catSorted[0][1]):'—'},
+    {icon:'🔥', label:t('Top Spend Day'), val:Object.entries(dayTotals).sort((a,b)=>b[1]-a[1])[0]?.[0]?.slice(8)+' — '+money(Math.max(...Object.values(dayTotals)))},
+    {icon:'💚', label:t('Best Save Day'),  val:(()=>{const s=Object.entries(dayTotals).filter(([,v])=>v>0).sort((a,b)=>a[1]-b[1])[0];return s?s[0].slice(8)+' — '+money(s[1]):t('No data');})()},
+    {icon:'🏆', label:t('Top Category'),   val:catSorted[0]?unescHtml(catLabel(catSorted[0][0]))+' '+money(catSorted[0][1]):'—'},
   ];
   highlights.forEach((h,i)=>{
     const hx=hilX+i*(hilW+15), hy=hilY;
@@ -5867,12 +5872,12 @@ async function exportStoryPNG() {
   ctx.fillStyle=grade.color; ctx.font='bold 44px monospace'; ctx.textAlign='center'; ctx.fillText(grade.letter,grdX+60,grdY+68);
   ctx.textAlign='left'; ctx.fillStyle='#f0f2f7'; ctx.font='bold 18px sans-serif'; ctx.fillText(grade.title,grdX+105,grdY+42);
   ctx.fillStyle='rgba(255,255,255,.45)'; ctx.font='13px sans-serif'; ctx.fillText(grade.subtitle,grdX+105,grdY+66);
-  ctx.fillStyle='rgba(255,255,255,.3)'; ctx.font='11px sans-serif'; ctx.fillText(`Total spent: ${money(total)}  ·  Daily avg: ${money(avgDaily)}  ·  ${mOut.length} transactions`,grdX+105,grdY+88);
+  ctx.fillStyle='rgba(255,255,255,.3)'; ctx.font='11px sans-serif'; ctx.fillText(t('Total spent: {total}  ·  Daily avg: {avg}  ·  {n} transactions', { total: money(total), avg: money(avgDaily), n: mOut.length }),grdX+105,grdY+88);
 
   // ── Footer ──
   ctx.fillStyle='rgba(255,221,51,.6)'; ctx.fillRect(0,H-44,W,1);
   ctx.fillStyle='rgba(255,255,255,.25)'; ctx.font='11px sans-serif'; ctx.textAlign='center';
-  ctx.fillText('Generated by SpendWise — Smart Finance · spendwise.app',W/2,H-20);
+  ctx.fillText(t('Generated by SpendWise — Smart Finance · spendwise.app'),W/2,H-20);
   ctx.textAlign='left';
 
   // Download
@@ -5880,9 +5885,9 @@ async function exportStoryPNG() {
   link.download=`SpendWise-${monthName.replace(` `,`-`)}.png`;
   link.href=canvas.toDataURL('image/png');
   link.click();
-  btn.innerHTML='<span style="font-size:14px">⬇</span> Export Infographic';
+  btn.innerHTML='<span style="font-size:14px">⬇</span> ' + t('Export Infographic');
   btn.disabled=false;
-  toast('Infographic downloaded ✓');
+  toast(t('Infographic downloaded ✓'));
 }
 
 function roundRect(ctx,x,y,w,h,r){
@@ -5897,9 +5902,9 @@ function shareStory() {
   const mOut = expenses.filter(e=>e.date.startsWith(mk)&&e.type==='out');
   const total = mOut.reduce((s,e)=>s+e.amount,0);
   const grade = computeMonthGrade(total,0,null,0,30,mOut);
-  const text = `My SpendWise monthly report: ${money(total)} spent, grade ${grade.letter}. Tracking finances with SpendWise!`;
-  if (navigator.share) { navigator.share({title:'My Monthly Story',text}).catch(()=>{}); }
-  else { navigator.clipboard.writeText(text).then(()=>toast('Summary copied to clipboard!')); }
+  const text = t('My SpendWise monthly report: {amount} spent, grade {grade}. Tracking finances with SpendWise!', { amount: money(total), grade: grade.letter });
+  if (navigator.share) { navigator.share({title:t('My Monthly Story'),text}).catch(()=>{}); }
+  else { navigator.clipboard.writeText(text).then(()=>toast(t('Summary copied to clipboard!'))); }
 }
 
 // ═══════════════════════════════════════
@@ -6011,7 +6016,7 @@ async function changePassword() {
     ok.style.display = 'block';
   } catch (e) {
     fail(e.status === 403 ? t('Current password is wrong.')
-       : e.status ? e.message
+       : e.status ? t(e.message)
        : t('No internet connection. Try again when you are online.'));
   } finally {
     agSetLoading('sec-btn', false, t('Update password'));
@@ -6114,14 +6119,14 @@ function dismissSplash() {
 
   // Status messages at different progress %
   var messages = [
-    [0,   'Loading your finances…'],
-    [15,  'Reading your expense data…'],
-    [30,  'Calculating your budget…'],
-    [48,  'Analysing spending patterns…'],
-    [62,  'Preparing your insights…'],
-    [75,  'Running behavior detector…'],
-    [88,  'Almost ready…'],
-    [96,  'Welcome to SpendWise!'],
+    [0,   t('Loading your finances…')],
+    [15,  t('Reading your expense data…')],
+    [30,  t('Calculating your budget…')],
+    [48,  t('Analysing spending patterns…')],
+    [62,  t('Preparing your insights…')],
+    [75,  t('Running behavior detector…')],
+    [88,  t('Almost ready…')],
+    [96,  t('Welcome to SpendWise!')],
   ];
 
   _splashTimer = setInterval(function() {
@@ -6187,19 +6192,22 @@ function applyLanguage(lang) {
   USER_PROFILE.language = currentLang();
   saveProfile();
   translateDom();
+  try { runDetector(); updateGreeting(); renderQuickAdd(); _updateNetDot(navigator.onLine); } catch (e) {}   // runDetector: cached alert text is language-specific
   var active = document.querySelector('.page.active');
   if (active) nav(active.id.slice(2), null);
 }
 function updateGreeting() {
-  var name = unescHtml(USER_PROFILE.name) || 'there';
+  var name = unescHtml(USER_PROFILE.name);
   var hour = new Date().getHours();
-  var greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  var greeting = hour < 12 ? t('Good morning') : hour < 18 ? t('Good afternoon') : t('Good evening');
   var el = document.getElementById('ps');
-  if (el) el.textContent = greeting + ', ' + name + ' — here\u2019s your financial overview';
+  if (el) el.textContent = name
+    ? t('{greeting}, {name} — here’s your financial overview', { greeting: greeting, name: name })
+    : t('{greeting} — here’s your financial overview', { greeting: greeting });
 
   // Topbar welcome chip
   var chip = document.getElementById('welcome-name-chip');
-  if (chip) chip.textContent = 'Hi, ' + name;
+  if (chip) chip.textContent = name ? t('Hi, {name}', { name: name }) : t('Hi there');
   renderUserChrome();
 }
 
@@ -6226,7 +6234,7 @@ function renderProfile() {
   var email = USER_PROFILE.accountEmail;
   document.getElementById('profile-card').innerHTML =
     avatarHtml(56)
-    + '<div style="min-width:0"><div class="pc-name">' + (USER_PROFILE.name || t('Guest')) + '</div>'
+    + '<div style="min-width:0"><div class="pc-name" translate="no">' + (USER_PROFILE.name || t('Guest')) + '</div>'
     + '<div class="pc-email">' + (email ? escHtml(email) : t('Guest mode — data stays on this device')) + '</div></div>'
     + '<button class="pill-btn" onclick="nav(\'edit-profile\',null)">' + t('Edit Profile') + '</button>';
   document.getElementById('pf-notif').checked = USER_PROFILE.notifications !== false;
@@ -6405,7 +6413,7 @@ function agShowSuccess(m){var s=document.getElementById('ag-success');if(s){s.te
 function agSetLoading(id,on,lbl){
   var b=document.getElementById(id);if(!b)return;
   b.disabled=on;b.style.opacity=on?'.6':'1';
-  if(on){b.dataset.orig=b.textContent;b.textContent='Please wait...';}
+  if(on){b.dataset.orig=b.textContent;b.textContent=t('Please wait...');}
   else b.textContent=lbl||b.dataset.orig||b.textContent;
 }
 function agTogglePw(id,btn){
@@ -6420,14 +6428,14 @@ function agPwStrength(pw){
   var s=0;
   if(pw.length>=6)s++;if(pw.length>=10)s++;
   if(/[A-Z]/.test(pw))s++;if(/[0-9]/.test(pw))s++;if(/[^A-Za-z0-9]/.test(pw))s++;
-  var lvl=[{p:'0%',c:'#e5e7eb',t:''},{p:'20%',c:'#ef4444',t:'Weak'},{p:'45%',c:'#f97316',t:'Fair'},{p:'70%',c:'#eab308',t:'Good'},{p:'88%',c:'#22c55e',t:'Strong'},{p:'100%',c:'#16a34a',t:'Very strong'}];
-  var l=lvl[Math.min(s,5)];fill.style.width=l.p;fill.style.background=l.c;lbl.textContent=l.t;lbl.style.color=l.c;
+  var lvl=[{p:'0%',c:'#e5e7eb',txt:''},{p:'20%',c:'#ef4444',txt:t('Weak')},{p:'45%',c:'#f97316',txt:t('Fair')},{p:'70%',c:'#eab308',txt:t('Good')},{p:'88%',c:'#22c55e',txt:t('Strong')},{p:'100%',c:'#16a34a',txt:t('Very strong')}];
+  var l=lvl[Math.min(s,5)];fill.style.width=l.p;fill.style.background=l.c;lbl.textContent=l.txt;lbl.style.color=l.c;
 }
 function agForgotPw(){
   var email=(document.getElementById('ag-li-email').value||'').trim();
-  if(!email){agShowError('Enter your email first.');return;}
+  if(!email){agShowError(t('Enter your email first.'));return;}
   // The SpendWise server can't send email yet, so there is no reset link to send.
-  agShowError('Password reset by email is not available yet. Log in on a device where you are still signed in, or contact the app owner.');
+  agShowError(t('Password reset by email is not available yet. Log in on a device where you are still signed in, or contact the app owner.'));
 }
 
 function agBootApp(){
@@ -6462,11 +6470,11 @@ async function agDoSignUp(){
   var email=(document.getElementById('ag-su-email').value||'').trim();
   var pw=(document.getElementById('ag-su-pw').value||'');
   var pw2=(document.getElementById('ag-su-pw2').value||'');
-  if(!rawName){agShowError('Please enter your name.');return;}
-  if(!email){agShowError('Please enter your email address.');return;}
-  if(pw.length<6){agShowError('Password must be at least 6 characters.');return;}
-  if(pw!==pw2){agShowError('Passwords do not match.');return;}
-  if(agLocalAccountExists(email)){agShowError('This email already has an account on this device. Please log in instead.');return;}
+  if(!rawName){agShowError(t('Please enter your name.'));return;}
+  if(!email){agShowError(t('Please enter your email address.'));return;}
+  if(pw.length<6){agShowError(t('Password must be at least 6 characters.'));return;}
+  if(pw!==pw2){agShowError(t('Passwords do not match.'));return;}
+  if(agLocalAccountExists(email)){agShowError(t('This email already has an account on this device. Please log in instead.'));return;}
 
   agSetLoading('ag-signup-btn',true);
 
@@ -6485,32 +6493,32 @@ async function agDoSignUp(){
     else{
       console.warn('[Auth] Cloud signup failed:',r.error);
       setTimeout(function(){toast(r.status===401
-        ?'⚠️ This email already has a cloud account with a different password — data is saved on this device only.'
-        :'⚠️ Could not reach cloud backup — data is saved on this device only for now.','⚠️');},900);
+        ?t('⚠️ This email already has a cloud account with a different password — data is saved on this device only.')
+        :t('⚠️ Could not reach cloud backup — data is saved on this device only for now.'),'⚠️');},900);
     }
   }
 
-  agSetLoading('ag-signup-btn',false,'Create Account');
+  agSetLoading('ag-signup-btn',false,t('Create Account'));
   agBootApp();
-  toast('Welcome to SpendWise, '+name+'!');
+  toast(t('Welcome to SpendWise, {name}!', { name: unescHtml(name) }));
 }
 
 async function agDoLogin(){
   agClearMsg();
   var email=(document.getElementById('ag-li-email').value||'').trim();
   var pw=(document.getElementById('ag-li-pw').value||'');
-  if(!email){agShowError('Please enter your email address.');return;}
-  if(!pw){agShowError('Please enter your password.');return;}
+  if(!email){agShowError(t('Please enter your email address.'));return;}
+  if(!pw){agShowError(t('Please enter your password.'));return;}
   agSetLoading('ag-login-btn',true);
   try{
     await agDoLoginInner(email,pw);
   }catch(e){
     console.error('[Auth] Unexpected error during login:',e);
-    agShowError('Something went wrong. Please try again.');
+    agShowError(t('Something went wrong. Please try again.'));
   }finally{
     // Safety net: no matter what happens above (including bugs we haven't
     // found yet), the button must never get stuck on "Please wait…" forever.
-    agSetLoading('ag-login-btn',false,'Login');
+    agSetLoading('ag-login-btn',false,t('Login'));
   }
 }
 async function agDoLoginInner(email,pw){
@@ -6532,12 +6540,12 @@ async function agDoLoginInner(email,pw){
       else{
         console.warn('[Auth] Cloud sign-in failed after local login:',r2.error);
         setTimeout(function(){toast(r2.status===409
-          ?'⚠️ Signed in on this device only — your cloud account has a different password, so new expenses will be lost if this browser is cleared.'
-          :'⚠️ Could not reach cloud backup — changes are local-only for now.','⚠️');},900);
+          ?t('⚠️ Signed in on this device only — your cloud account has a different password, so new expenses will be lost if this browser is cleared.')
+          :t('⚠️ Could not reach cloud backup — changes are local-only for now.'),'⚠️');},900);
       }
     }
-    agSetLoading('ag-login-btn',false,'Login');
-    agBootApp();toast('Welcome back, '+local.name+'!');return;
+    agSetLoading('ag-login-btn',false,t('Login'));
+    agBootApp();toast(t('Welcome back, {name}!', { name: unescHtml(local.name) }));return;
   }
 
   // Step 2: Cloud account not yet on this device (https only)
@@ -6551,16 +6559,16 @@ async function agDoLoginInner(email,pw){
       switchToUserAccount(email, false);
       USER_PROFILE.name=uname;USER_PROFILE.setup=true;saveProfile();
       await cloudSync();
-      agSetLoading('ag-login-btn',false,'Login');
-      agBootApp();toast('Welcome back, '+uname+'!');return;
+      agSetLoading('ag-login-btn',false,t('Login'));
+      agBootApp();toast(t('Welcome back, {name}!', { name: unescHtml(uname) }));return;
     }
-    if(res.error){agSetLoading('ag-login-btn',false,'Login');agShowError(res.error);return;}
+    if(res.error){agSetLoading('ag-login-btn',false,t('Login'));agShowError(t(res.error));return;}
   }
 
-  agSetLoading('ag-login-btn',false,'Login');
+  agSetLoading('ag-login-btn',false,t('Login'));
   agShowError(agIsFileProtocol()
-    ?'No account found on this device. Please sign up first.'
-    :'Incorrect email or password. Please try again.'
+    ?t('No account found on this device. Please sign up first.')
+    :t('Incorrect email or password. Please try again.')
   );
 }
 
@@ -6596,20 +6604,26 @@ function saveQuickAddItems(items) {
   cloudQueuePrefs();
 }
 
+/** Built-in shortcuts are shown (and logged) in the app language until the user edits them. */
+function qaIsDefault(item) {
+  return QA_DEFAULTS.some(function (d) { return d.name === item.name && d.label === item.label; });
+}
+function qaLabel(item) { return qaIsDefault(item) ? t(item.label) : item.label; }
+
 function renderQuickAdd() {
   var grid = document.getElementById('quick-add-grid');
   if (!grid) return;
   var items = loadQuickAddItems();
   if (!items.length) {
-    grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:16px;font-size:13px;color:var(--text3)">No shortcuts yet — tap ✏️ Edit to add some.</div>';
+    grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:16px;font-size:13px;color:var(--text3)">' + t('No shortcuts yet — tap ✏️ Edit to add some.') + '</div>';
     return;
   }
   grid.innerHTML = items.map(function(item, i) {
-    var label = (item.emoji ? item.emoji + ' ' : '') + item.label;
+    var label = (item.emoji ? item.emoji + ' ' : '') + qaLabel(item);
     if (item.recur && item.freq && !item.label.includes('↻')) label += ' ↻';
-    var escapedName   = (item.name   || '').replace(/'/g, "\\'");
+    var escapedName   = (qaIsDefault(item) ? t(item.name) : (item.name || '')).replace(/'/g, "\\'");
     var escapedFreq   = (item.freq   || '').replace(/'/g, "\\'");
-    return '<button class="q-btn" onclick="qa(\'' + escapedName + '\',' +
+    return '<button class="q-btn" translate="no" onclick="qa(\'' + escapedName + '\',' +
       '\'' + item.amount + '\',\'' + (item.cat||'other') + '\',\'' + (item.type||'out') + '\',' +
       (item.recur ? 'true' : 'false') + ',\'' + escapedFreq + '\')">' +
       label + '</button>';
@@ -6642,34 +6656,34 @@ function qaEditorPopulateCatSelect() {
   var sel = document.getElementById('qa-new-cat');
   sel.innerHTML = Object.keys(categories).map(function(k) {
     var c = categories[k];
-    return '<option value="' + k + '">' + (c.emoji||'') + ' ' + (c.label||k) + '</option>';
+    return '<option value="' + k + '" translate="no">' + (c.emoji||'') + ' ' + catLabel(k) + '</option>';
   }).join('');
 }
 
 function qaEditorRenderList() {
   var list = document.getElementById('qa-items-list');
   if (!_qaEditorItems.length) {
-    list.innerHTML = '<div style="text-align:center;padding:12px;font-size:13px;color:var(--text3)">No shortcuts yet. Add one below.</div>';
+    list.innerHTML = '<div style="text-align:center;padding:12px;font-size:13px;color:var(--text3)">' + t('No shortcuts yet. Add one below.') + '</div>';
     return;
   }
   list.innerHTML = _qaEditorItems.map(function(item, i) {
     var freqTag = item.recur && item.freq
-      ? '<span style="font-size:10px;background:var(--purple-bg);color:var(--purple);padding:2px 7px;border-radius:10px;font-weight:700;margin-left:6px">↻ ' + item.freq + '</span>'
+      ? '<span style="font-size:10px;background:var(--purple-bg);color:var(--purple);padding:2px 7px;border-radius:10px;font-weight:700;margin-left:6px">↻ ' + (({daily:t('daily'),weekly:t('weekly'),monthly:t('monthly'),yearly:t('yearly')})[item.freq] || item.freq) + '</span>'
       : '';
     var typeTag = item.type === 'in'
-      ? '<span style="font-size:10px;background:var(--accent-bg);color:var(--accent-text);padding:2px 7px;border-radius:10px;font-weight:700;margin-left:6px">income</span>'
+      ? '<span style="font-size:10px;background:var(--accent-bg);color:var(--accent-text);padding:2px 7px;border-radius:10px;font-weight:700;margin-left:6px">' + t('income') + '</span>'
       : '';
     var cur = (USER_PROFILE && USER_PROFILE.currency) || 'FCFA';
     return '<div style="display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--bg3);border:1px solid var(--border);border-radius:12px">' +
       '<div style="font-size:20px;width:32px;text-align:center;flex-shrink:0">' + (item.emoji||'📦') + '</div>' +
       '<div style="flex:1;min-width:0">' +
-        '<div style="font-size:13px;font-weight:700;color:var(--text1)">' + (item.label||item.name||'—') + freqTag + typeTag + '</div>' +
-        '<div style="font-size:11.5px;color:var(--text3);margin-top:2px">' + cur + ' ' + Number(item.amount||0).toLocaleString() + ' · ' + (item.cat||'other') + '</div>' +
+        '<div style="font-size:13px;font-weight:700;color:var(--text1)"><span translate="no">' + (qaLabel(item)||item.name||'—') + '</span>' + freqTag + typeTag + '</div>' +
+        '<div style="font-size:11.5px;color:var(--text3);margin-top:2px">' + cur + ' ' + Number(item.amount||0).toLocaleString() + ' · <span translate="no">' + catLabel(item.cat||'other') + '</span></div>' +
       '</div>' +
       '<div style="display:flex;gap:6px;flex-shrink:0">' +
-        (i > 0 ? '<button onclick="qaMoveUp(' + i + ')" style="width:28px;height:28px;border-radius:8px;background:var(--bg2);border:1px solid var(--border);cursor:pointer;color:var(--text2);font-size:13px" title="Move up">↑</button>' : '<div style="width:28px"></div>') +
-        (i < _qaEditorItems.length-1 ? '<button onclick="qaMoveDown(' + i + ')" style="width:28px;height:28px;border-radius:8px;background:var(--bg2);border:1px solid var(--border);cursor:pointer;color:var(--text2);font-size:13px" title="Move down">↓</button>' : '<div style="width:28px"></div>') +
-        '<button onclick="qaRemoveItem(' + i + ')" style="width:28px;height:28px;border-radius:8px;background:var(--red-bg);border:1px solid var(--red-bd);cursor:pointer;color:var(--red);font-size:14px;font-weight:700" title="Remove">✕</button>' +
+        (i > 0 ? '<button onclick="qaMoveUp(' + i + ')" style="width:28px;height:28px;border-radius:8px;background:var(--bg2);border:1px solid var(--border);cursor:pointer;color:var(--text2);font-size:13px" title="' + t('Move up') + '">↑</button>' : '<div style="width:28px"></div>') +
+        (i < _qaEditorItems.length-1 ? '<button onclick="qaMoveDown(' + i + ')" style="width:28px;height:28px;border-radius:8px;background:var(--bg2);border:1px solid var(--border);cursor:pointer;color:var(--text2);font-size:13px" title="' + t('Move down') + '">↓</button>' : '<div style="width:28px"></div>') +
+        '<button onclick="qaRemoveItem(' + i + ')" style="width:28px;height:28px;border-radius:8px;background:var(--red-bg);border:1px solid var(--red-bd);cursor:pointer;color:var(--red);font-size:14px;font-weight:700" title="' + t('Remove') + '">✕</button>' +
       '</div>' +
     '</div>';
   }).join('');
@@ -6707,9 +6721,9 @@ function qaEditorAdd() {
   var cat    = document.getElementById('qa-new-cat').value;
   var freq   = document.getElementById('qa-new-recur').value;
 
-  if (!label)         { errEl.textContent='Please enter a label.'; errEl.style.display=''; return; }
-  if (!amount || amount <= 0) { errEl.textContent='Please enter a valid amount.'; errEl.style.display=''; return; }
-  if (_qaEditorItems.length >= 20) { errEl.textContent='Maximum 20 shortcuts allowed.'; errEl.style.display=''; return; }
+  if (!label)         { errEl.textContent=t('Please enter a label.'); errEl.style.display=''; return; }
+  if (!amount || amount <= 0) { errEl.textContent=t('Please enter a valid amount.'); errEl.style.display=''; return; }
+  if (_qaEditorItems.length >= 20) { errEl.textContent=t('Maximum 20 shortcuts allowed.'); errEl.style.display=''; return; }
 
   _qaEditorItems.push({
     emoji:  emoji || '📦',
@@ -6735,14 +6749,14 @@ function qaEditorSave() {
   saveQuickAddItems(_qaEditorItems);
   renderQuickAdd();
   closeQuickAddEditor();
-  toast('⚡ Quick add shortcuts saved!');
+  toast(t('⚡ Quick add shortcuts saved!'));
 }
 
 function qaEditorReset() {
-  if (!confirm('Reset to default shortcuts? Your custom shortcuts will be lost.')) return;
+  if (!confirm(t('Reset to default shortcuts? Your custom shortcuts will be lost.'))) return;
   _qaEditorItems = JSON.parse(JSON.stringify(QA_DEFAULTS));
   qaEditorRenderList();
-  toast('Quick add reset to defaults.');
+  toast(t('Quick add reset to defaults.'));
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -6814,7 +6828,7 @@ function parseMomoSms() {
   var text = document.getElementById('momo-sms-input').value.trim();
   document.getElementById('momo-result').style.display   = 'none';
   document.getElementById('momo-fill-btn').style.display = 'none';
-  if (!text) { showMomoStatus('error', 'Paste the SMS text first.'); return; }
+  if (!text) { showMomoStatus('error', t('Paste the SMS text first.')); return; }
 
   var lower  = text.toLowerCase();
   var result = { provider: 'Mobile Money', method: 'momo', type: 'out', amount: null, name: '' };
@@ -6854,22 +6868,22 @@ function parseMomoSms() {
   if (nameMatch) result.name = nameMatch[1].trim();
 
   if (!result.amount) {
-    showMomoStatus('error', "Couldn't find an amount in that message — you can still fill the form manually.");
+    showMomoStatus('error', t("Couldn't find an amount in that message — you can still fill the form manually."));
     return;
   }
 
   _momoParsed = result;
-  showMomoStatus('success', 'Message read — check the details below, then tap "Fill Form".');
+  showMomoStatus('success', t('Message read — check the details below, then tap "Fill Form".'));
 
   function setRow(id, label, value) {
     var el = document.getElementById(id);
     if (el) el.innerHTML = '<span class="rr-label">' + escHtml(label) + '</span><span class="rr-value">' + escHtml(value || '—') + '</span>';
   }
   var currency = (USER_PROFILE && USER_PROFILE.currency) || 'FCFA';
-  setRow('mr-provider', 'Provider', result.provider);
-  setRow('mr-type', 'Type', result.type === 'in' ? 'Money received' : 'Payment sent');
-  setRow('mr-amount', 'Amount', currency + ' ' + result.amount.toLocaleString());
-  setRow('mr-name', result.type === 'in' ? 'From' : 'To', result.name || '—');
+  setRow('mr-provider', t('Provider'), result.provider);
+  setRow('mr-type', t('Type'), result.type === 'in' ? t('Money received') : t('Payment sent'));
+  setRow('mr-amount', t('Amount'), currency + ' ' + result.amount.toLocaleString());
+  setRow('mr-name', result.type === 'in' ? t('From') : t('To'), result.name || '—');
 
   document.getElementById('momo-result').style.display = 'block';
   document.getElementById('momo-fill-btn').style.display = '';
@@ -6880,16 +6894,16 @@ function fillFormFromMomo() {
   var r = _momoParsed;
   document.getElementById('f-amount').value = r.amount;
   document.getElementById('f-name').value = r.name
-    ? (r.type === 'in' ? 'Received from ' + r.name : 'Payment to ' + r.name)
-    : (r.provider + ' ' + (r.type === 'in' ? 'deposit' : 'payment'));
+    ? (r.type === 'in' ? t('Received from {name}', { name: r.name }) : t('Payment to {name}', { name: r.name }))
+    : (r.type === 'in' ? t('{provider} deposit', { provider: r.provider }) : t('{provider} payment', { provider: r.provider }));
   document.getElementById('f-type').value = r.type;
-  document.getElementById('f-note').value = 'Imported from ' + r.provider + ' SMS';
+  document.getElementById('f-note').value = t('Imported from {provider} SMS', { provider: r.provider });
   paymentMethod = r.method;
   document.querySelectorAll('.method-btn').forEach(function(b) {
     b.classList.toggle('active', b.dataset.method === r.method);
   });
   closeMomoParser();
-  toast(r.provider + ' details filled in — review and save.');
+  toast(t('{provider} details filled in — review and save.', { provider: r.provider }));
 }
 
 function handleReceiptFile(input) {
@@ -6897,7 +6911,7 @@ function handleReceiptFile(input) {
   if (!file) return;
 
   if (file.size > 10 * 1024 * 1024) {
-    showReceiptStatus('error', '❌ File too large. Please use an image under 10MB.');
+    showReceiptStatus('error', t('❌ File too large. Please use an image under 10MB.'));
     return;
   }
 
@@ -6916,7 +6930,7 @@ function handleReceiptFile(input) {
     document.getElementById('receipt-scan-btn').style.display = '';
     document.getElementById('receipt-result').style.display   = 'none';
     document.getElementById('receipt-fill-btn').style.display = 'none';
-    showReceiptStatus('info', '📷 Photo loaded — tap "Read Receipt" to extract the details.');
+    showReceiptStatus('info', t('📷 Photo loaded — tap "Read Receipt" to extract the details.'));
   }); };
   reader.readAsDataURL(file);
 }
@@ -6966,18 +6980,18 @@ function showReceiptStatus(type, msg) {
 
 async function scanReceipt() {
   if (!_receiptBase64) {
-    showReceiptStatus('error', '❌ No image selected. Please choose a receipt photo first.');
+    showReceiptStatus('error', t('❌ No image selected. Please choose a receipt photo first.'));
     return;
   }
 
   var btn = document.getElementById('receipt-scan-btn');
-  btn.textContent = '⏳ Reading receipt…';
+  btn.textContent = t('⏳ Reading receipt…');
   btn.disabled = true;
-  showReceiptStatus('loading', '🤖 Claude AI is reading your receipt… (takes ~5 seconds)');
+  showReceiptStatus('loading', t('🤖 Claude AI is reading your receipt… (takes ~5 seconds)'));
 
   try {
     // The server holds the Claude API key and builds the prompt (POST /api/receipt).
-    if (!cloudSignedIn()) throw new Error('Log in with an account (not as guest) to use the receipt scanner.');
+    if (!cloudSignedIn()) throw new Error(t('Log in with an account (not as guest) to use the receipt scanner.'));
     var parsed;
     try {
       parsed = await api('POST', '/receipt', {
@@ -6987,31 +7001,31 @@ async function scanReceipt() {
         currency:     (USER_PROFILE && USER_PROFILE.currency) || 'FCFA'
       });
     } catch (e) {
-      if (e.status === 503) throw new Error('Receipt scanning is not set up on the server yet.');
-      if (e.status === 413) throw new Error('Photo too large. Try a smaller image.');
+      if (e.status === 503) throw new Error(t('Receipt scanning is not set up on the server yet.'));
+      if (e.status === 413) throw new Error(t('Photo too large. Try a smaller image.'));
       throw e;
     }
 
     _receiptResult = parsed;
     showReceiptResult(parsed);
-    showReceiptStatus('success', '✅ Receipt read successfully! Review below, then tap "Fill Form".');
+    showReceiptStatus('success', t('✅ Receipt read successfully! Review below, then tap "Fill Form".'));
     document.getElementById('receipt-fill-btn').style.display = '';
 
   } catch(err) {
-    showReceiptStatus('error', '❌ ' + (err.message || 'Failed to read receipt. Try a clearer photo.'));
+    showReceiptStatus('error', '❌ ' + (err.message ? t(err.message) : t('Failed to read receipt. Try a clearer photo.')));
   }
 
-  btn.innerHTML = '<i class="ti ti-scan" aria-hidden="true"></i> Read Receipt';
+  btn.innerHTML = '<i class="ti ti-scan" aria-hidden="true"></i> ' + t('Read Receipt');
   btn.disabled = false;
 }
 
 function showReceiptResult(data) {
   var currency = (USER_PROFILE && USER_PROFILE.currency) || 'FCFA';
-  var catLabel = '';
+  var catText = '';
   if (data.cat && categories[data.cat]) {
-    catLabel = (categories[data.cat].emoji || '') + ' ' + (categories[data.cat].label || data.cat);
+    catText = (categories[data.cat].emoji || '') + ' ' + unescHtml(catLabel(data.cat));
   } else {
-    catLabel = data.cat || '—';
+    catText = data.cat || '—';
   }
 
   function setRow(id, label, value) {
@@ -7022,10 +7036,10 @@ function showReceiptResult(data) {
   // data.* comes from the AI vision API's reading of the receipt image — treat
   // it as untrusted, same as any other externally-sourced text, and escape it
   // before it touches innerHTML.
-  setRow('rr-name',   'Description', data.name   || '—');
-  setRow('rr-amount', 'Amount',      currency + ' ' + (data.amount ? Number(data.amount).toLocaleString() : '—'));
-  setRow('rr-date',   'Date',        data.date   || '—');
-  setRow('rr-cat',    'Category',    catLabel);
+  setRow('rr-name',   t('Description'), data.name   || '—');
+  setRow('rr-amount', t('Amount'),      currency + ' ' + (data.amount ? Number(data.amount).toLocaleString() : '—'));
+  setRow('rr-date',   t('Date'),        data.date   || '—');
+  setRow('rr-cat',    t('Category'),    catText);
 
   document.getElementById('receipt-result').style.display = '';
 }
@@ -7058,7 +7072,7 @@ function fillFormFromReceipt() {
   }
 
   closeReceiptScanner();
-  toast('📸 Receipt data filled in — review and save!');
+  toast(t('📸 Receipt data filled in — review and save!'));
   // Scroll to form
   var addPage = document.getElementById('p-add');
   if (addPage) addPage.scrollTop = 0;
@@ -7071,7 +7085,7 @@ function updateAuthUI(user) {
   var signedIn  = document.getElementById('auth-signed-in');
   var signedOut = document.getElementById('auth-signed-out');
   if (user) {
-    var name  = USER_PROFILE.name || (user.email ? user.email.split('@')[0] : 'User');
+    var name  = USER_PROFILE.name || (user.email ? user.email.split('@')[0] : t('User'));
     var email = user.email || USER_PROFILE.accountEmail || '';
     if (accName)  accName.textContent  = name;
     if (accEmail) accEmail.textContent = email;
@@ -7100,36 +7114,36 @@ function _updateNetDot(isOnline, label) {
   if (isOnline) {
     circle.style.background = '#22c55e';
     circle.style.boxShadow  = '0 0 8px rgba(34,197,94,.8)';
-    if (lbl)  lbl.textContent  = label || 'Online';
+    if (lbl)  lbl.textContent  = label || t('Online');
     if (wrap) { wrap.style.borderColor='rgba(34,197,94,.35)'; wrap.style.color='#22c55e'; }
   } else {
     circle.style.background = '#ef4444';
     circle.style.boxShadow  = '0 0 8px rgba(239,68,68,.8)';
-    if (lbl)  lbl.textContent  = label || 'Offline';
+    if (lbl)  lbl.textContent  = label || t('Offline');
     if (wrap) { wrap.style.borderColor='rgba(239,68,68,.35)'; wrap.style.color='#ef4444'; }
   }
 }
 
 function _netGoOnline() {
-  _updateNetDot(true, 'Syncing…');
+  _updateNetDot(true, t('Syncing…'));
   clearTimeout(_netSyncTimer);
 
   // Two-way sync with the cloud if signed in
   cloudSync().then(function(ok) {
-    if (!ok) { _updateNetDot(true, 'Online'); return; }
+    if (!ok) { _updateNetDot(true); return; }
     cloudRefreshViews();
-    _updateNetDot(true, 'Synced ✓');
-    _netSyncTimer = setTimeout(function() { _updateNetDot(true, 'Online'); }, 3000);
+    _updateNetDot(true, t('Synced ✓'));
+    _netSyncTimer = setTimeout(function() { _updateNetDot(true); }, 3000);
   });
 }
 
 function _netGoOffline() {
   clearTimeout(_netSyncTimer);
-  _updateNetDot(false, 'Offline');
+  _updateNetDot(false);
   // Only show toast if app is already booted (not during auth)
   if (document.getElementById('app-layout') &&
       document.getElementById('app-layout').style.display !== 'none') {
-    toast('No internet — data saved locally 💾');
+    toast(t('No internet — data saved locally 💾'));
   }
 }
 
@@ -7139,8 +7153,7 @@ window.addEventListener('offline', function() { _netGoOffline(); });
 
 // Set initial dot state immediately
 (function() {
-  if (navigator.onLine) { _updateNetDot(true, 'Online'); }
-  else                  { _updateNetDot(false, 'Offline'); }
+  _updateNetDot(navigator.onLine);
 })();
 
 // Poll every 30s — catches silent mobile data ↔ WiFi switches (iOS doesn't always fire events)
@@ -7223,7 +7236,7 @@ function goOnboardStep(step) {
 
   // Next button label
   var next = document.getElementById('ob-next');
-  if (next) next.innerHTML = step === 3 ? 'Get started <i class="ti ti-rocket" aria-hidden="true"></i>' : 'Continue →';
+  if (next) next.innerHTML = step === 3 ? t('Get started') + ' <i class="ti ti-rocket" aria-hidden="true"></i>' : t('Continue →');
 }
 
 function onboardNext() {
@@ -7231,7 +7244,7 @@ function onboardNext() {
     var nameVal = document.getElementById('ob-name').value.trim();
     if (!nameVal) {
       document.getElementById('ob-name').style.borderColor = 'var(--red)';
-      document.getElementById('ob-name').placeholder = 'Please enter your name';
+      document.getElementById('ob-name').placeholder = t('Please enter your name');
       return;
     }
     USER_PROFILE.name = escHtml(nameVal);
@@ -7270,7 +7283,7 @@ function finishOnboarding() {
   runDetector();
   renderDashboard();
   bindMobileNav();
-  toast('Welcome to SpendWise, ' + USER_PROFILE.name + '! \uD83C\uDF89');
+  toast(t('Welcome to SpendWise, {name}!', { name: unescHtml(USER_PROFILE.name) }) + ' \uD83C\uDF89');
 }
 
 function openSettings() { nav('profile', null); }
