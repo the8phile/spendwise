@@ -14,3 +14,12 @@ test('USER_PROFILE is declared exactly once, before the initial load', () => {
   assert.ok(load !== -1, 'initial load comment not found');
   assert.ok(decls[0].index < load);
 });
+
+test('entering guest mode or signing up never clears a storage bucket', () => {
+  for (const name of ['agDoGuest', 'agDoSignUp']) {
+    const body = html.split(`function ${name}()`)[1]?.split(/\r?\n\}/)[0];
+    assert.ok(body, `${name} not found`);
+    assert.match(body, /switchToUserAccount\(/);
+    assert.doesNotMatch(body, /expenses\s*=\s*\[\]/);
+  }
+});

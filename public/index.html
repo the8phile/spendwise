@@ -3240,10 +3240,11 @@ function save() {
 
 /**
  * Switch the active user account.
- * Saves any pending guest data to guest bucket, then loads the target user's data.
- * Called by agDoLogin / agDoSignUp before agBootApp().
+ * Saves the current bucket, then loads the target's data (a new bucket starts empty).
+ * Entering guest mode, sign up, log in and log out all go through here: none may
+ * clear a bucket, which can hold the only copy of someone's data.
  */
-function switchToUserAccount(email, clearData) {
+function switchToUserAccount(email) {
   // Save whatever the guest had (so if they go back to guest it's still there)
   save();
 
@@ -3251,14 +3252,7 @@ function switchToUserAccount(email, clearData) {
   USER_PROFILE.accountEmail = email || '';
   saveProfile();
 
-  if (clearData) {
-    // New account — start completely empty
-    expenses   = [];
-    categories = JSON.parse(JSON.stringify(DEFAULT_CATS));
-  } else {
-    // Returning account — load their own scoped data
-    loadUserData();
-  }
+  loadUserData();
 
   // Write immediately to lock in the correct bucket
   save();
@@ -6263,7 +6257,7 @@ async function doLogout() {
   try { await cloudPushPrefs(); } catch (e) {}
   try { if (cloudSignedIn()) await api('POST', '/auth/logout'); } catch (e) {}
   apiSetToken('');                     // before saveProfile, so nothing more is pushed
-  switchToUserAccount('', false);      // guest bucket; this account's local data stays for offline re-login
+  switchToUserAccount('');             // guest bucket; this account's local data stays for offline re-login
   USER_PROFILE.name = ''; USER_PROFILE.photo = '';
   saveProfile();
   document.getElementById('app-layout').style.display = 'none';
@@ -6459,8 +6453,8 @@ function agBootApp(){
 }
 
 function agDoGuest(){
-  expenses=[];categories=JSON.parse(JSON.stringify(DEFAULT_CATS));save();
-  USER_PROFILE.accountEmail='';USER_PROFILE.setup=true;saveProfile();
+  switchToUserAccount('');
+  USER_PROFILE.setup=true;saveProfile();
   agBootApp();
 }
 
@@ -6481,8 +6475,8 @@ async function agDoSignUp(){
 
   // STEP 1: Save locally FIRST — works on file:// with zero internet
   await agSaveLocalAccount(name,email,pw);
-  expenses=[];categories=JSON.parse(JSON.stringify(DEFAULT_CATS));save();
-  USER_PROFILE.name=name;USER_PROFILE.accountEmail=email;USER_PROFILE.setup=true;saveProfile();
+  switchToUserAccount(email);
+  USER_PROFILE.name=name;USER_PROFILE.setup=true;saveProfile();
 
   // STEP 2: Create the cloud account (https:// only; the app still works if this fails)
   if(cloudAvailable()){
@@ -6528,8 +6522,7 @@ async function agDoLoginInner(email,pw){
   var local=await agVerifyLocalAccount(email,pw);
   if(local){
     // Switch to this account's isolated data bucket
-    // isNewAccount = false → load their existing local data
-    switchToUserAccount(local.email, false);
+    switchToUserAccount(local.email);
     USER_PROFILE.name=local.name;USER_PROFILE.setup=true;saveProfile();
     if(cloudAvailable()){
       var r2=await authSignIn(email,pw);
@@ -6557,7 +6550,7 @@ async function agDoLoginInner(email,pw){
       var uname=res.user.name?escHtml(unescHtml(res.user.name)):escHtml(email.split('@')[0]);
       await agSaveLocalAccount(uname,email,pw);
       // Switch to this cloud account's data bucket (load their existing data, not empty)
-      switchToUserAccount(email, false);
+      switchToUserAccount(email);
       USER_PROFILE.name=uname;USER_PROFILE.setup=true;saveProfile();
       await cloudSync();
       agSetLoading('ag-login-btn',false,t('Login'));
