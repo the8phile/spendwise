@@ -1750,6 +1750,7 @@ body.is-offline { margin-top: 40px; }
 /* Light mode splash stays dark intentionally — it's a loading screen */
 </style>
 
+<script src="i18n.js"></script>
 <!-- ═══ CLOUD SYNC: SpendWise API (app.py on Vercel, Neon Postgres) ═══ -->
 <script>
 // Every cloud call goes to the same-origin /api routes served by app.py.
@@ -3331,8 +3332,8 @@ function nav(id, el) {
     const order = ['dashboard','expenses','add','categories','budgets','insights','detector','planner','story'];
     document.querySelectorAll('.nav-item')[order.indexOf(id)]?.classList.add('active');
   }
-  document.getElementById('pt').textContent = PINFO[id].title;
-  document.getElementById('ps').textContent = PINFO[id].sub;
+  document.getElementById('pt').textContent = t(PINFO[id].title);
+  document.getElementById('ps').textContent = t(PINFO[id].sub);
   syncBadges();
   if (id==='dashboard')  renderDashboard();
   if (id==='expenses')   renderExpenses(expenses);
@@ -3342,6 +3343,7 @@ function nav(id, el) {
   if (id==='detector')   renderDetector();
   if (id==='planner')    renderPlanner();
   if (id==='story')      renderStory();
+  translateDom();
 }
 
 // ═══════════════════════════════════════
@@ -6214,6 +6216,15 @@ function saveProfile() {
   localStorage.setItem('sw_profile', JSON.stringify(USER_PROFILE));
   cloudQueuePrefs();
 }
+/** Switch language, remember it (synced via the profile), re-translate and re-render. */
+function applyLanguage(lang) {
+  setLanguage(lang);
+  USER_PROFILE.language = currentLang();
+  saveProfile();
+  translateDom();
+  var active = document.querySelector('.page.active');
+  if (active) nav(active.id.slice(2), null);
+}
 function updateGreeting() {
   var name = USER_PROFILE.name || 'there';
   var hour = new Date().getHours();
@@ -6358,6 +6369,7 @@ function agBootApp(){
   try{nav('dashboard',null);}catch(e){}
   try{setMobTab('dashboard');}catch(e){}
   updateAuthUI(cloudSignedIn() ? { email: USER_PROFILE.accountEmail } : null);
+  translateDom();
 }
 
 function agDoGuest(){
@@ -7086,6 +7098,7 @@ function agShowGate() {
   try { dismissSplash(); } catch(e) {}
   var g = document.getElementById('auth-gate');
   if (g) { g.style.display = 'flex'; }
+  try { translateDom(document.getElementById('auth-gate')); } catch (e) {}
 }
 
 (function decideAuthFlow(){
