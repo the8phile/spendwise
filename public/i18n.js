@@ -57,14 +57,16 @@ function translateDom(root) {
   });
   var node;
   while ((node = walker.nextNode())) {
-    var known = _i18nOrig.has(node);
-    var orig = known ? _i18nOrig.get(node) : node.nodeValue;
+    // {orig, out}: if app code changed the node since we wrote `out`, the current text is the new original
+    var rec = _i18nOrig.get(node);
+    var orig = (rec && node.nodeValue === rec.out) ? rec.orig : node.nodeValue;
     var key = orig.trim();
     if (!key) continue;
     var out = t(key);
-    if (out !== key || known) {
-      _i18nOrig.set(node, orig);
-      node.nodeValue = orig.replace(key, out);
+    if (out !== key || rec) {
+      var val = orig.replace(key, function () { return out; });
+      _i18nOrig.set(node, { orig: orig, out: val });
+      node.nodeValue = val;
     }
   }
   root.querySelectorAll('[placeholder],[title],[aria-label]').forEach(function (el) {
@@ -72,10 +74,15 @@ function translateDom(root) {
     I18N_ATTRS.forEach(function (a) {
       if (!el.hasAttribute(a)) return;
       var store = 'i18n' + a.replace(/-/g, '');
-      var orig = el.dataset[store] || el.getAttribute(a);
+      var cur = el.getAttribute(a);
+      var known = el.dataset[store] !== undefined;
+      var orig = (known && cur === el.dataset[store + 'out']) ? el.dataset[store] : cur;
       var out = t(orig);
-      if (out !== orig) { el.dataset[store] = orig; el.setAttribute(a, out); }
-      else if (el.dataset[store]) el.setAttribute(a, orig);
+      if (out !== orig || known) {
+        el.dataset[store] = orig;
+        el.dataset[store + 'out'] = out;
+        if (out !== cur) el.setAttribute(a, out);
+      }
     });
   });
 }
