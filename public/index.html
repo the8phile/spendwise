@@ -2983,6 +2983,16 @@ function cloudRefreshViews() {
     </div>
   </div>
 </div>
+<!-- ══════════════════ LANGUAGE ══════════════════ -->
+<div id="p-language" class="page">
+  <div class="form-narrow">
+    <div class="sub-head">
+      <button class="sub-head-btn" onclick="nav('profile',null)" aria-label="Back"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
+      <div class="sub-head-title">Language</div><span style="width:40px"></span>
+    </div>
+    <div class="set-list" id="lang-list"></div>
+  </div>
+</div>
 <!-- /p-story -->
 
   </div>
@@ -3311,6 +3321,7 @@ function nav(id, el) {
   if (id==='edit-profile') renderEditProfile();
   if (id==='notifications') renderNotifications();
   if (id==='security') renderSecurity();
+  if (id==='language') renderLanguage();
   try { setMobTab(id); } catch (e) {}
   translateDom();
 }
@@ -5924,6 +5935,16 @@ function renderSecurity() {
   ['sec-current', 'sec-new', 'sec-confirm'].forEach(function (id) { document.getElementById(id).value = ''; });
   document.getElementById('sec-error').style.display = 'none';
   document.getElementById('sec-success').style.display = 'none';
+}
+
+function renderLanguage() {
+  document.getElementById('lang-list').innerHTML = Object.keys(I18N_LANGS).map(function (code) {
+    var check = code === currentLang()
+      ? '<i class="ti ti-check" aria-hidden="true" style="margin-left:auto;color:var(--green);font-size:18px"></i>' : '';
+    return '<button class="set-row" onclick="applyLanguage(\'' + code + '\')">'
+      + '<span class="set-ico ' + (code === 'fr' ? 'ico-blue' : 'ico-red') + '">' + code.toUpperCase() + '</span>'
+      + I18N_LANGS[code] + check + '</button>';
+  }).join('');
 }
 
 async function changePassword() {
