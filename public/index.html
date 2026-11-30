@@ -1861,7 +1861,7 @@ async function cloudPushPrefs(keys) {
       await api('PUT', '/prefs/' + key, value);
       const state = prefsState(email);
       state.synced[key] = json;
-      if (JSON.stringify(localPrefs()[key]) === json) delete state.dirty[key];   // else edited meanwhile
+      if (state.dirty[key] === json) delete state.dirty[key];   // else edited meanwhile
       setPrefsState(email, state);
     }
     catch (e) { console.warn('[Cloud] Saving ' + key + ' failed:', e.message); }

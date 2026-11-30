@@ -188,6 +188,21 @@ test('an edit made while its PUT is in flight stays dirty', async () => {
   assert.deepEqual(d.dirty(), []);
 });
 
+test('a late PUT after an account switch keeps the newer edit of the old account', async () => {
+  const d = await synced();
+  d.ctx.categories.food.budget = DEFAULTS.food.budget;
+  d.ctx.save();
+  d.net.onPut = async () => {
+    d.net.onPut = null;
+    d.ctx.categories.food.budget = 2; d.ctx.save();
+    d.net.online = false;
+    await logout(d);
+    d.ctx.switchToUserAccount('b@x.com', 'Bea');     // B's categories equal what A sent
+  };
+  await d.flush();
+  assert.deepEqual(d.dirty(), ['categories']);
+});
+
 test('guests are never marked dirty', async () => {
   const d = device({ email: '', online: false });
   d.ctx.categories.food.budget = 1;
