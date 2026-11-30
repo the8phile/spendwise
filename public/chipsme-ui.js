@@ -12,7 +12,7 @@ var CM_TYPE_LABEL = { sale: 'Sale', payment: 'Payment', restock: 'Restock', loss
 // ── Helpers ──
 function cmData() {
   return { products: CM.withDefaults(cmStore.rows('products')), contacts: cmStore.rows('contacts'),
-           entries: cmStore.rows('entries') };
+           entries: MN.of(cmStore.rows('entries'), 'chipsme') };
 }
 function cmId(prefix) { return prefix + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8); }
 function cmVal(id) { return document.getElementById(id).value.trim(); }
@@ -46,7 +46,7 @@ function cmChanged() {
   cmSync();
 }
 function cmReplaceOpening(type, productKey) {
-  var old = cmStore.rows('entries').filter(function (e) { return e.entry_type === type && e.product_key === productKey; })
+  var old = cmData().entries.filter(function (e) { return e.entry_type === type && e.product_key === productKey; })
     .map(function (e) { return e.offline_id; });
   if (old.length) cmStore.remove('entries', old);
 }

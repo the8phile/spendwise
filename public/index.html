@@ -1708,8 +1708,10 @@ body.is-offline { margin-top: 40px; }
 
 <script src="i18n.js"></script>
 <script src="chipsme.js"></script>
+<script src="money.js"></script>
 <script src="chipsme-store.js"></script>
 <script src="chipsme-ui.js"></script>
+<script src="money-ui.js"></script>
 <!-- ═══ CLOUD SYNC: SpendWise API (app.py on Vercel, Neon Postgres) ═══ -->
 <script>
 // Every cloud call goes to the same-origin /api routes served by app.py.
@@ -1819,8 +1821,23 @@ async function cloudDeleteExpense(offlineId) {
 // Kept per account in localStorage, as {key: JSON}:
 //   synced: the value last saved to (or read from) the cloud; no entry = never synced here
 //   dirty:  local changes the server has not accepted yet
-const PREF_KEYS = ['profile', 'categories', 'quick_add'];
+const PREF_KEYS = ['profile', 'categories', 'quick_add', 'money'];
 let _cloudPrefsTimer = null;
+
+// Money overview settings. Names are stored HTML-escaped, like other typed text.
+const MONEY_DEFAULTS = { venture_name: 'Second business', savings_name: 'Savings', capital_target: 0, daily_limit: 3000 };
+function mnSettings() {
+  var s = {};
+  try { s = JSON.parse(localStorage.getItem('sw_money') || '{}') || {}; } catch (e) {}
+  var name = function(k) { return s[k] ? escHtml(unescHtml(String(s[k]))) : MONEY_DEFAULTS[k]; };
+  return { venture_name: name('venture_name'), savings_name: name('savings_name'),
+           capital_target: Math.max(Number(s.capital_target) || 0, 0),
+           daily_limit: s.daily_limit === undefined ? MONEY_DEFAULTS.daily_limit : Math.max(Number(s.daily_limit) || 0, 0) };
+}
+function mnSaveSettings(value) {
+  try { localStorage.setItem('sw_money', JSON.stringify(value)); } catch (e) {}
+  cloudQueuePrefs('money');
+}
 
 function prefsAccount() { return (USER_PROFILE.accountEmail || '').trim().toLowerCase(); }
 function prefsState(email) {
@@ -1843,6 +1860,7 @@ function localPrefs() {
                 notifications: USER_PROFILE.notifications !== false },
     categories: categories,
     quick_add:  loadQuickAddItems(),
+    money:      mnSettings(),
   };
 }
 
@@ -1896,9 +1914,11 @@ function applyProfilePref(pp) {
 function cloudReleasePrefs() {
   cloudQueuePrefs('profile');       // records what is not already; keeps unsynced marks
   cloudQueuePrefs('quick_add');
+  cloudQueuePrefs('money');
   USER_PROFILE.accountEmail = '';   // guest from here, so the reset marks nothing
   USER_PROFILE.name = ''; USER_PROFILE.photo = ''; USER_PROFILE.currency = 'FCFA';
   saveQuickAddItems(QA_DEFAULTS);
+  mnSaveSettings(MONEY_DEFAULTS);
 }
 
 /** Profile and quick-add are not stored per account: on an account switch, put this
@@ -1910,6 +1930,7 @@ function cloudRestorePrefs() {
   const own = Object.assign({}, state.synced, state.dirty);
   if (own.profile)   applyProfilePref(JSON.parse(own.profile));
   if (own.quick_add) saveQuickAddItems(JSON.parse(own.quick_add));
+  if (own.money)     mnSaveSettings(JSON.parse(own.money));
 }
 
 // ── Full sync ────────────────────────────────────────────────────────────────
@@ -1963,6 +1984,7 @@ async function _cloudSyncOnce() {
       if (!cloud || (!first && (key in wasDirty || key in state.dirty))) { push.push(key); continue; }
       if (key === 'profile')   applyProfilePref(cloud);
       if (key === 'quick_add') saveQuickAddItems(cloud);
+      if (key === 'money')     mnSaveSettings(cloud);
       if (key === 'categories') {
         if (first && Object.keys(categories).some(function(id) { return !(id in cloud); })) {
           categories = Object.assign({}, categories, cloud);
@@ -3372,7 +3394,7 @@ function switchToUserAccount(email, name) {
   save();
 }
 
-const today  = () => new Date().toISOString().split('T')[0];
+const today  = () => MN.localDate();
 const catOf  = id => categories[id] || {label:id,emoji:'📦',color:'#b2bec3',group:'custom',budget:0};
 
 // ── HTML escaping — ALL free-text the user (or cloud sync) supplies is sanitized

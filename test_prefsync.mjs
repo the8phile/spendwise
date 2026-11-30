@@ -79,6 +79,7 @@ const cloudCopy = () => ({
   categories: { food: { label: 'Food', budget: 500 } },
   profile: { name: 'Ana Cloud', currency: 'EUR', photo: 'pic', language: 'en', notifications: true },
   quick_add: [{ label: 'Cloud' }],
+  money: { venture_name: 'Cloud shop', savings_name: 'Pot', capital_target: 100, daily_limit: 0 },
 });
 
 /** A device that has already synced once with a populated cloud. */
@@ -171,7 +172,7 @@ test('the debounced push cannot overwrite the cloud before the first pull', asyn
 test('a brand-new account uploads local prefs', async () => {
   const d = device();
   await d.sync();
-  assert.deepEqual(Object.keys(d.cloud).sort(), ['categories', 'profile', 'quick_add']);
+  assert.deepEqual(Object.keys(d.cloud).sort(), ['categories', 'money', 'profile', 'quick_add']);
   assert.deepEqual(d.dirty(), []);
 });
 
@@ -329,4 +330,51 @@ test('logging out keeps unsynced marks and leaves the guest default settings', a
   assert.deepEqual(d.dirty(), ['quick_add']);
   assert.deepEqual(clone(d.ctx.loadQuickAddItems()), QA);
   assert.equal(d.ctx.USER_PROFILE.currency, 'FCFA');
+});
+
+const MINE = { venture_name: 'My shop', savings_name: 'Savings', capital_target: 900, daily_limit: 2500 };
+
+test('offline money settings survive reload and sync, and are PUT', async () => {
+  const first = await synced();
+  assert.equal(first.ctx.mnSettings().venture_name, 'Cloud shop');
+  first.net.online = false;
+  first.ctx.mnSaveSettings(MINE);
+  await first.flush();
+  assert.deepEqual(first.dirty(), ['money']);
+
+  const d = device({ store: first.store, cloud: first.cloud });
+  await d.sync();
+  assert.deepEqual(d.cloud.money, MINE);
+  assert.deepEqual(d.puts, ['money']);
+  assert.deepEqual(d.dirty(), []);
+});
+
+test('money settings: defaults when unset or damaged, limit 0 stays off', () => {
+  const d = device();
+  assert.deepEqual(clone(d.ctx.mnSettings()),
+    { venture_name: 'Second business', savings_name: 'Savings', capital_target: 0, daily_limit: 3000 });
+  d.ctx.mnSaveSettings({ daily_limit: 0, capital_target: -5 });
+  assert.equal(d.ctx.mnSettings().daily_limit, 0);
+  assert.equal(d.ctx.mnSettings().capital_target, 0);
+  d.store.set('sw_money', 'not json');
+  assert.equal(d.ctx.mnSettings().daily_limit, 3000);
+});
+
+test('money settings stay with their account across a switch', async () => {
+  const a = await synced();
+  a.net.online = false;
+  a.ctx.mnSaveSettings(MINE);
+  await logout(a);
+  assert.equal(a.ctx.mnSettings().venture_name, 'Second business');
+
+  const b = device({ store: a.store, cloud: {} });
+  b.ctx.switchToUserAccount('b@x.com', 'Bea');
+  await b.sync();
+  assert.equal(b.cloud.money.venture_name, 'Second business');
+  await logout(b);
+
+  const back = device({ store: a.store, cloud: a.cloud });
+  back.ctx.switchToUserAccount(EMAIL, 'Ana');
+  await back.sync();
+  assert.deepEqual(back.cloud.money, MINE);
 });
