@@ -1956,7 +1956,9 @@ let _cloudPrefsTimer = null;
 
 function localPrefs() {
   return {
-    profile:    { name: USER_PROFILE.name || '', currency: USER_PROFILE.currency || 'FCFA' },
+    profile:    { name: USER_PROFILE.name || '', currency: USER_PROFILE.currency || 'FCFA',
+                photo: USER_PROFILE.photo || '', language: currentLang(),
+                notifications: USER_PROFILE.notifications !== false },
     categories: categories,
     quick_add:  loadQuickAddItems(),
   };
@@ -2014,8 +2016,15 @@ async function _cloudSyncOnce() {
     if (prefs.categories) categories = prefs.categories;
     if (prefs.quick_add)  saveQuickAddItems(prefs.quick_add);
     if (prefs.profile) {
-      USER_PROFILE.name     = prefs.profile.name ? escHtml(unescHtml(prefs.profile.name)) : USER_PROFILE.name;
-      USER_PROFILE.currency = prefs.profile.currency || USER_PROFILE.currency;
+      var pp = prefs.profile;
+      USER_PROFILE.name     = pp.name ? escHtml(unescHtml(pp.name)) : USER_PROFILE.name;
+      USER_PROFILE.currency = pp.currency || USER_PROFILE.currency;
+      if (typeof pp.photo === 'string') USER_PROFILE.photo = pp.photo;
+      if (typeof pp.notifications === 'boolean') USER_PROFILE.notifications = pp.notifications;
+      if ((pp.language === 'en' || pp.language === 'fr') && pp.language !== currentLang()) {
+        setLanguage(pp.language);
+        USER_PROFILE.language = pp.language;
+      }
     }
     const now = localPrefs();
     Object.keys(prefs).forEach(function(k) { _cloudPrefsSent[k] = JSON.stringify(now[k]); });
@@ -2032,11 +2041,10 @@ async function _cloudSyncOnce() {
 
 /** Re-render after a sync changed data under the open page. */
 function cloudRefreshViews() {
-  [updateGreeting, syncBadges, runDetector, invalidatePlanner, renderDashboard, renderQuickAdd]
+  [updateGreeting, syncBadges, runDetector, invalidatePlanner, renderQuickAdd]
     .forEach(function(fn) { try { fn(); } catch (e) {} });
-  try {
-    if (document.querySelector('.page.active')?.id === 'p-expenses') renderExpenses(expenses);
-  } catch (e) {}
+  var active = document.querySelector('.page.active');
+  if (active) { try { nav(active.id.slice(2), null); } catch (e) {} }   // re-render + translate
 }
 </script>
 <nav class="mobile-nav" id="mobile-nav">
@@ -3092,6 +3100,32 @@ function cloudRefreshViews() {
     </div>
   </div>
 </div>
+<!-- ══════════════════ EDIT PROFILE ══════════════════ -->
+<div id="p-edit-profile" class="page">
+  <div class="form-narrow">
+    <div class="sub-head">
+      <button class="sub-head-btn" onclick="nav('profile',null)" aria-label="Back"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
+      <div class="sub-head-title">Edit Profile</div><span style="width:40px"></span>
+    </div>
+    <div style="display:flex;flex-direction:column;align-items:center;gap:8px;margin-bottom:20px">
+      <span id="ep-avatar"></span>
+      <label class="text-link" style="cursor:pointer">Change Profile Picture<input type="file" accept="image/*" id="ep-photo" style="display:none" onchange="pickProfilePhoto(this)"></label>
+      <button class="text-link" id="ep-photo-remove" onclick="removeProfilePhoto()">Remove photo</button>
+    </div>
+    <div class="card">
+      <div class="form-group" style="margin-bottom:14px"><label class="f-label" for="ep-name">Full name</label><input class="f-input" id="ep-name" maxlength="100" autocomplete="name"></div>
+      <div class="form-group" style="margin-bottom:14px"><label class="f-label" for="ep-email">Email</label><input class="f-input" id="ep-email" readonly></div>
+      <div class="form-group" style="margin-bottom:18px"><label class="f-label" for="ep-currency">Currency</label>
+        <select class="f-select" id="ep-currency">
+          <option value="FCFA">FCFA (XAF)</option><option value="USD">USD ($)</option><option value="EUR">EUR (€)</option>
+          <option value="GBP">GBP (£)</option><option value="NGN">NGN (₦)</option><option value="GHS">GHS (₵)</option><option value="KES">KES (KSh)</option>
+        </select>
+      </div>
+      <div class="ag-error" id="ep-error"></div>
+      <button class="btn-primary" style="width:100%" onclick="saveEditProfile()">Save changes</button>
+    </div>
+  </div>
+</div>
 <!-- /p-story -->
 
   </div>
@@ -3417,6 +3451,7 @@ function nav(id, el) {
   if (id==='planner')    renderPlanner();
   if (id==='story')      renderStory();
   if (id==='profile')    renderProfile();
+  if (id==='edit-profile') renderEditProfile();
   try { setMobTab(id); } catch (e) {}
   translateDom();
 }
@@ -6250,7 +6285,7 @@ function applyLanguage(lang) {
   if (active) nav(active.id.slice(2), null);
 }
 function updateGreeting() {
-  var name = USER_PROFILE.name || 'there';
+  var name = unescHtml(USER_PROFILE.name) || 'there';
   var hour = new Date().getHours();
   var greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   var el = document.getElementById('ps');
@@ -6318,6 +6353,56 @@ async function doLogout() {
   saveProfile();
   document.getElementById('app-layout').style.display = 'none';
   agShowGate();
+}
+
+var _epPhoto = '';   // photo being edited; '' = none
+
+function renderEpAvatar() {
+  document.getElementById('ep-avatar').innerHTML = avatarHtml(96, _epPhoto);
+  document.getElementById('ep-photo-remove').style.display = _epPhoto ? '' : 'none';
+}
+
+function renderEditProfile() {
+  _epPhoto = USER_PROFILE.photo || '';
+  document.getElementById('ep-name').value = unescHtml(USER_PROFILE.name || '');
+  document.getElementById('ep-email').value = USER_PROFILE.accountEmail || t('Guest');
+  document.getElementById('ep-currency').value = USER_PROFILE.currency || 'FCFA';
+  document.getElementById('ep-error').style.display = 'none';
+  renderEpAvatar();
+}
+
+function epError(msg) { var e = document.getElementById('ep-error'); e.textContent = msg; e.style.display = 'block'; }
+
+function pickProfilePhoto(input) {
+  var file = input.files && input.files[0];
+  input.value = '';
+  if (!file) return;
+  if (!/^image\//.test(file.type)) { epError(t('Please choose an image file.')); return; }
+  var reader = new FileReader();
+  reader.onload = function (e) {
+    shrinkImage(e.target.result, 256, function (dataUrl) {
+      if (!/^data:image\/jpeg;base64,/.test(dataUrl)) { epError(t('This image could not be read. Try a JPEG or PNG photo.')); return; }
+      _epPhoto = dataUrl;
+      document.getElementById('ep-error').style.display = 'none';
+      renderEpAvatar();
+    });
+  };
+  reader.onerror = function () { epError(t('This image could not be read. Try a JPEG or PNG photo.')); };
+  reader.readAsDataURL(file);
+}
+
+function removeProfilePhoto() { _epPhoto = ''; renderEpAvatar(); }
+
+function saveEditProfile() {
+  var raw = document.getElementById('ep-name').value.trim();
+  if (!raw) { epError(t('Please enter your name.')); return; }
+  USER_PROFILE.name = escHtml(raw);
+  USER_PROFILE.currency = document.getElementById('ep-currency').value;
+  USER_PROFILE.photo = _epPhoto;
+  saveProfile();
+  updateGreeting();
+  toast(t('Profile saved'));
+  nav('profile', null);
 }
 
 var PROFILE_PAGES = ['profile', 'edit-profile', 'security', 'language', 'categories', 'budgets', 'planner', 'story', 'detector'];
@@ -7243,7 +7328,7 @@ function onboardNext() {
       document.getElementById('ob-name').placeholder = 'Please enter your name';
       return;
     }
-    USER_PROFILE.name = nameVal;
+    USER_PROFILE.name = escHtml(nameVal);
     goOnboardStep(2);
 
   } else if (onboardStep === 2) {
