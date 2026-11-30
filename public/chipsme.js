@@ -9,6 +9,8 @@ var CM = (function () {
   function round(n) { return Math.round((n + Number.EPSILON) * 100) / 100; }
   function sum(list, f) { return round(list.reduce(function (s, x) { return s + (Number(f(x)) || 0); }, 0)); }
   function live(e) { return !e.import_id; }
+  /* The ledger also holds other pockets of money; ChipsMe counts only its own records. */
+  function ours(entries) { return entries.filter(function (e) { return !e.entity || e.entity === 'chipsme'; }); }
 
   function withDefaults(products) {
     var mine = {};
@@ -34,6 +36,7 @@ var CM = (function () {
    * start with their creation time, so the larger id is the newer one. */
   function newestOpenings(entries) {
     var newest = {};
+    entries = ours(entries);
     function slot(e) {
       return e.entry_type === 'opening_cash' || e.entry_type === 'opening_stock' ? e.entry_type + ':' + e.product_key : '';
     }
@@ -59,14 +62,14 @@ var CM = (function () {
   }
   function balances(entries) {
     var out = {};
-    entries.forEach(function (e) {
+    ours(entries).forEach(function (e) {
       if (!e.contact_id) return;
       var d = owedChange(e);
       if (d || e.contact_id in out) out[e.contact_id] = round((out[e.contact_id] || 0) + d);
     });
     return out;
   }
-  function totalOwed(entries) { return sum(entries, owedChange); }
+  function totalOwed(entries) { return sum(ours(entries), owedChange); }
   function cash(entries) {
     return sum(newestOpenings(entries), function (e) {
       if (e.entry_type === 'opening_cash' || e.entry_type === 'capital_in' || e.entry_type === 'payment') return e.amount;
@@ -76,7 +79,7 @@ var CM = (function () {
     });
   }
   function profit(entries, from, to) {
-    var period = entries.filter(function (e) { return e.date >= from && e.date <= to; });
+    var period = ours(entries).filter(function (e) { return e.date >= from && e.date <= to; });
     var losses = sum(period, function (e) { return e.entry_type === 'loss' ? e.amount : 0; });
     var gain = sum(period, function (e) { return e.entry_type === 'sale' ? e.quantity * e.unit_profit : 0; });
     return { profit: round(gain - losses), losses: losses };
@@ -88,7 +91,7 @@ var CM = (function () {
     return round(stockValue(products, entries) + cash(entries) + totalOwed(entries));
   }
   function contactStats(entries, id) {
-    var mine = entries.filter(function (e) { return e.contact_id === id; });
+    var mine = ours(entries).filter(function (e) { return e.contact_id === id; });
     var sales = mine.filter(function (e) { return e.entry_type === 'sale'; });
     return { packets: sum(sales, function (e) { return e.quantity; }),
              spent: sum(sales, function (e) { return e.amount; }),
@@ -96,7 +99,7 @@ var CM = (function () {
   }
   function lowStock(products, entries) {
     return products.filter(function (p) {
-      return entries.some(function (e) {
+      return ours(entries).some(function (e) {
         return e.product_key === p.product_key && (e.entry_type === 'opening_stock' || e.entry_type === 'restock');
       });
     }).map(function (p) { return { product: p, qty: stock(entries, p.product_key) }; })
