@@ -15,7 +15,7 @@ from typing import Annotated, Any, Literal
 
 import anthropic
 from fastapi import Body, Depends, FastAPI, Header, HTTPException, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.pool import StaticPool
@@ -348,7 +348,7 @@ def get_prefs(user: User):
 
 
 @app.put("/api/prefs/{key}")
-def put_pref(key: Literal["profile", "categories", "quick_add"],
+def put_pref(key: Literal["profile", "categories", "quick_add", "money"],
              value: Annotated[Any, Body()], user: User):
     raw = json.dumps(value)
     if len(raw) > MAX_PREF_BYTES:
@@ -387,11 +387,19 @@ class ContactIn(BaseModel):
     quarter: str = Field("", max_length=1000)
 
 
+ENTRY_TYPES = {
+    "chipsme": {"sale", "payment", "restock", "loss", "expense", "capital_in",
+                "opening_stock", "opening_cash", "opening_debt"},
+    "venture": {"opening_cash", "income", "expense", "capital_repay"},
+    "savings": {"deposit", "withdraw"},
+    "personal": {"opening_balance"},
+}
+
+
 class EntryIn(BaseModel):
     offline_id: Key
-    entity: Literal["chipsme"] = "chipsme"
-    entry_type: Literal["sale", "payment", "restock", "loss", "expense", "capital_in",
-                        "opening_stock", "opening_cash", "opening_debt"]
+    entity: Literal["chipsme", "venture", "savings", "personal"] = "chipsme"
+    entry_type: str = Field(max_length=32)
     product_key: Ref = ""
     quantity: Num = 0
     amount: Num = 0
@@ -401,6 +409,12 @@ class EntryIn(BaseModel):
     note: str = Field("", max_length=5000)
     date: str = Field("", pattern=r"^(\d{4}-\d{2}-\d{2})?$")
     import_id: Ref = ""
+
+    @model_validator(mode="after")
+    def type_belongs_to_entity(self):
+        if self.entry_type not in ENTRY_TYPES[self.entity]:
+            raise ValueError("entry_type does not belong to this entity")
+        return self
 
 
 def chips_routes(path: str, table: str, key: str, model: type[BaseModel], deletable: bool):

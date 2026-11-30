@@ -303,3 +303,29 @@ def test_chips_rows_are_private(token):
 ])
 def test_chips_validation(token, path, row):
     assert client.put(path, headers=auth(token), json=[row]).status_code == 422
+
+
+# ── Money overview ───────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("entity,entry_type", [
+    ("venture", "income"), ("venture", "capital_repay"), ("venture", "opening_cash"), ("venture", "expense"),
+    ("savings", "deposit"), ("savings", "withdraw"), ("personal", "opening_balance"),
+])
+def test_money_entity_type_pairs_accepted(token, entity, entry_type):
+    row = {"offline_id": "m1", "entity": entity, "entry_type": entry_type, "amount": 5}
+    assert client.put("/api/ledger", headers=auth(token), json=[row]).status_code == 200
+    assert client.get("/api/ledger", headers=auth(token)).json()[0]["entity"] == entity
+
+
+@pytest.mark.parametrize("entity,entry_type", [
+    ("venture", "sale"), ("savings", "income"), ("personal", "deposit"), ("chipsme", "income"), ("bank", "income"),
+])
+def test_money_entity_type_pairs_rejected(token, entity, entry_type):
+    row = {"offline_id": "m1", "entity": entity, "entry_type": entry_type, "amount": 5}
+    assert client.put("/api/ledger", headers=auth(token), json=[row]).status_code == 422
+
+
+def test_money_pref_allowed(token):
+    value = {"venture_name": "X", "daily_limit": 3000}
+    assert client.put("/api/prefs/money", headers=auth(token), json=value).status_code == 200
+    assert client.get("/api/prefs", headers=auth(token)).json()["money"] == value
