@@ -2039,6 +2039,12 @@ function cloudRefreshViews() {
           <div class="s-icon" style="background:var(--card-budget-icon-bg)"><i class="ti ti-building-bank" aria-hidden="true"></i></div>
         </div>
       </div>
+      <div class="quick-row">
+        <button class="quick-btn primary" onclick="quickAddType('out')"><i class="ti ti-minus" aria-hidden="true"></i>Add expense</button>
+        <button class="quick-btn" onclick="quickAddType('in')"><i class="ti ti-plus" aria-hidden="true"></i>Add income</button>
+        <button class="quick-btn" onclick="nav('add',null);openReceiptScanner()"><i class="ti ti-scan" aria-hidden="true"></i>Scan receipt</button>
+        <button class="quick-btn" onclick="nav('add',null);openMomoParser()"><i class="ti ti-device-mobile-message" aria-hidden="true"></i>MoMo SMS</button>
+      </div>
       <div class="g21">
         <div class="card">
           <div class="card-head"><div><div class="card-title">Weekly Spending</div><div class="card-sub">Last 7 days</div></div><span class="chip chip-muted">This Week</span></div>
@@ -2061,6 +2067,12 @@ function cloudRefreshViews() {
 
     <!-- ══════════════════ EXPENSES ══════════════════ -->
     <div id="p-expenses" class="page">
+      <div class="search-pill"><i class="ti ti-search" aria-hidden="true"></i><input id="exp-search" type="search" placeholder="Search transactions" oninput="applyExpFilters()"></div>
+      <div class="seg" id="exp-type-seg">
+        <button class="active" onclick="setExpType('all',this)">All</button>
+        <button onclick="setExpType('out',this)">Expenses</button>
+        <button onclick="setExpType('in',this)">Income</button>
+      </div>
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
         <div id="filter-bar">
           <button class="chip chip-green" onclick="filterExp('all',this)">All</button>
@@ -2110,16 +2122,20 @@ function cloudRefreshViews() {
             </div>
           </div>
 
+          <div class="amount-hero">
+            <div class="amount-hero-label">Amount *</div>
+            <div class="amount-hero-row">
+              <span class="amount-hero-cur" id="f-amount-cur">FCFA</span>
+              <input class="f-input" id="f-amount" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0">
+            </div>
+          </div>
+
           <div class="form-section">
             <div class="form-section-title">Basic info</div>
             <div class="form-grid">
               <div class="fg-full">
                 <label class="f-label">Description *</label>
                 <input class="f-input" id="f-name" type="text" placeholder="e.g. Coffee at Starbucks">
-              </div>
-              <div>
-                <label class="f-label">Amount *</label>
-                <div class="f-input-prefix"><span>$</span><input class="f-input" id="f-amount" type="number" min="0" step="0.01" placeholder="0.00"></div>
               </div>
               <div>
                 <label class="f-label">Date *</label>
@@ -3310,7 +3326,8 @@ function nav(id, el) {
   document.getElementById('ps').textContent = t(PINFO[id].sub);
   syncBadges();
   if (id==='dashboard')  renderDashboard();
-  if (id==='expenses')   renderExpenses(expenses);
+  if (id==='expenses')   applyExpFilters();
+  if (id==='add') document.getElementById('f-amount-cur').textContent = USER_PROFILE.currency || 'FCFA';
   if (id==='categories') renderCategories();
   if (id==='budgets')    renderBudgets();
   if (id==='insights')   renderInsights();
@@ -3625,13 +3642,41 @@ function renderExpenses(list) {
     : '<div class="empty"><div class="empty-icon">📭</div><p style="font-size:13px">No transactions found</p></div>';
 }
 
+var _expCat = 'all', _expType = 'all';
+
 function filterExp(cat, btn) {
-  document.querySelectorAll('#filter-bar button').forEach(b=>{b.className='chip chip-muted';});
-  btn.className = cat==='__recurring' ? 'chip chip-purple' : 'chip chip-green';
-  let list = expenses;
-  if (cat==='__recurring') list = expenses.filter(e=>e.recur);
-  else if (cat!=='all') list = expenses.filter(e=>e.cat===cat);
-  renderExpenses(list);
+  document.querySelectorAll('#filter-bar button').forEach(b => { b.className = 'chip chip-muted'; });
+  btn.className = cat === '__recurring' ? 'chip chip-purple' : 'chip chip-green';
+  _expCat = cat;
+  applyExpFilters();
+}
+
+function setExpType(type, btn) {
+  _expType = type;
+  document.querySelectorAll('#exp-type-seg button').forEach(function (b) { b.classList.toggle('active', b === btn); });
+  applyExpFilters();
+}
+
+function applyExpFilters() {
+  var q = ((document.getElementById('exp-search') || {}).value || '').trim().toLowerCase();
+  renderExpenses(expenses.filter(function (e) {
+    if (_expType !== 'all' && e.type !== _expType) return false;
+    if (_expCat === '__recurring' && !e.recur) return false;
+    if (_expCat !== 'all' && _expCat !== '__recurring' && e.cat !== _expCat) return false;
+    if (q) {
+      var hay = (unescHtml(e.name) + ' ' + unescHtml(e.note) + ' ' + unescHtml(catOf(e.cat).label)).toLowerCase();
+      if (hay.indexOf(q) < 0) return false;
+    }
+    return true;
+  }));
+}
+
+function quickAddType(type) {
+  nav('add', null);
+  var sel = document.getElementById('f-type');
+  sel.value = type;
+  sel.dispatchEvent(new Event('change'));
+  document.getElementById('f-amount').focus();
 }
 
 // ═══════════════════════════════════════
