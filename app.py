@@ -1,0 +1,401 @@
+"""SpendWise API: FastAPI + SQLAlchemy Core.
+
+Postgres (Neon, via DATABASE_URL) in production, SQLite file locally.
+Every route lives under /api; Vercel serves public/ from its CDN.
+"""
+import hashlib
+import hmac
+import json
+import os
+import secrets
+import uuid
+from datetime import date, datetime, timezone
+from pathlib import Path
+from typing import Annotated, Any, Literal
+
+import anthropic
+from fastapi import Body, Depends, FastAPI, Header, HTTPException, Response
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import create_engine, text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.pool import StaticPool
+
+PBKDF2_ITERATIONS = 600_000
+RECEIPT_MODEL = "claude-opus-5-5"
+MAX_PREF_BYTES = 200_000
+
+
+# ── Database ─────────────────────────────────────────────────────────────────
+
+def db_url() -> str:
+    if os.environ.get("VERCEL") and not os.environ.get("DATABASE_URL"):
+        # Vercel's filesystem is read-only, so the SQLite fallback can't work there.
+        raise RuntimeError("DATABASE_URL is not set: connect the Neon database to this Vercel project")
+    url = os.environ.get("DATABASE_URL") or "sqlite:///dev.db"
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url
+
+
+def make_engine(url: str):
+    if url.startswith("sqlite"):
+        kwargs = {"connect_args": {"check_same_thread": False}}
+        if url in ("sqlite://", "sqlite:///:memory:"):
+            kwargs["poolclass"] = StaticPool  # one shared connection, or each one sees an empty DB
+        return create_engine(url, **kwargs)
+    # Neon suspends idle compute and drops connections; pre_ping replaces dead ones.
+    # Neon's DATABASE_URL goes through PgBouncer, where psycopg's automatic
+    # server-side prepared statements can fail, so they are turned off.
+    return create_engine(url, pool_pre_ping=True, pool_recycle=300,
+                         connect_args={"prepare_threshold": None})
+
+
+# Same SQL runs on SQLite and PostgreSQL. DOUBLE PRECISION, not REAL:
+# REAL is 4-byte float in Postgres and would round large FCFA amounts.
+SCHEMA = [
+    """CREATE TABLE IF NOT EXISTS users (
+        id TEXT PRIMARY KEY,
+        email TEXT UNIQUE NOT NULL,
+        name TEXT,
+        pw_salt TEXT NOT NULL,
+        pw_hash TEXT NOT NULL,
+        created_at TEXT NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS sessions (
+        token_hash TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at TEXT NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS expenses (
+        user_id TEXT NOT NULL,
+        offline_id TEXT NOT NULL,
+        name TEXT,
+        amount DOUBLE PRECISION,
+        date TEXT,
+        cat TEXT,
+        type TEXT,
+        recur TEXT,
+        freq TEXT,
+        note TEXT,
+        method TEXT,
+        deleted INTEGER DEFAULT 0,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (user_id, offline_id))""",
+    """CREATE TABLE IF NOT EXISTS prefs (
+        user_id TEXT NOT NULL,
+        key TEXT NOT NULL,
+        value TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (user_id, key))""",
+]
+
+engine = make_engine(db_url())
+with engine.begin() as _conn:  # runs once per cold start
+    for _stmt in SCHEMA:
+        _conn.execute(text(_stmt))
+
+app = FastAPI(title="SpendWise API")
+
+
+# ── Auth helpers ─────────────────────────────────────────────────────────────
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def sha256_hex(value: str) -> str:
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def hash_password(password: str, salt_hex: str) -> str:
+    return hashlib.pbkdf2_hmac(
+        "sha256", password.encode(), bytes.fromhex(salt_hex), PBKDF2_ITERATIONS
+    ).hex()
+
+
+def new_session(conn, user_id: str) -> str:
+    token = secrets.token_urlsafe(32)
+    conn.execute(
+        text("INSERT INTO sessions (token_hash, user_id, created_at) VALUES (:h, :u, :t)"),
+        {"h": sha256_hex(token), "u": user_id, "t": now()},
+    )
+    return token  # only the hash is stored; the raw token goes to the client once
+
+
+# ponytail: sessions never expire and logins are not rate limited; the slow
+# PBKDF2 hash makes guessing expensive. Add expires_at + a limiter when the app
+# has users beyond its owner.
+def current_user(authorization: Annotated[str | None, Header()] = None) -> dict:
+    scheme, _, token = (authorization or "").partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        raise HTTPException(401, "Not signed in")
+    token_hash = sha256_hex(token.strip())
+    with engine.connect() as conn:
+        row = conn.execute(
+            text("SELECT u.id, u.email, u.name FROM sessions s "
+                 "JOIN users u ON u.id = s.user_id WHERE s.token_hash = :h"),
+            {"h": token_hash},
+        ).mappings().first()
+    if row is None:
+        raise HTTPException(401, "Session expired, please log in again")
+    return {**row, "token_hash": token_hash}
+
+
+User = Annotated[dict, Depends(current_user)]
+
+
+def public_user(row) -> dict:
+    return {"id": row["id"], "email": row["email"], "name": row["name"]}
+
+
+# ── Auth routes ──────────────────────────────────────────────────────────────
+
+class SignupIn(BaseModel):
+    email: str = Field(max_length=254, pattern=r"^\s*[^@\s]+@[^@\s]+\.[^@\s]+\s*$")
+    password: str = Field(min_length=6, max_length=256)  # 6 = live signup form rule
+    name: str = Field(min_length=1, max_length=100)
+
+
+class LoginIn(BaseModel):
+    email: str = Field(max_length=254)
+    password: str = Field(max_length=256)
+
+
+@app.post("/api/auth/signup", status_code=201)
+def signup(body: SignupIn):
+    salt = secrets.token_hex(16)
+    user = {"id": uuid.uuid4().hex, "email": body.email.strip().lower(), "name": body.name.strip()}
+    pw_hash = hash_password(body.password, salt)
+    try:
+        with engine.begin() as conn:
+            conn.execute(
+                text("INSERT INTO users (id, email, name, pw_salt, pw_hash, created_at) "
+                     "VALUES (:id, :email, :name, :salt, :hash, :t)"),
+                {**user, "salt": salt, "hash": pw_hash, "t": now()},
+            )
+            token = new_session(conn, user["id"])
+    except IntegrityError:
+        raise HTTPException(409, "An account with this email already exists") from None
+    return {"token": token, "user": user}
+
+
+_DUMMY_SALT = secrets.token_hex(16)
+
+
+@app.post("/api/auth/login")
+def login(body: LoginIn):
+    with engine.connect() as conn:
+        row = conn.execute(
+            text("SELECT id, email, name, pw_salt, pw_hash FROM users WHERE email = :e"),
+            {"e": body.email.strip().lower()},
+        ).mappings().first()
+    # Hash even for unknown emails so response time doesn't reveal which emails exist.
+    candidate = hash_password(body.password, row["pw_salt"] if row else _DUMMY_SALT)
+    if row is None or not hmac.compare_digest(candidate, row["pw_hash"]):
+        raise HTTPException(401, "Wrong email or password")
+    with engine.begin() as conn:
+        token = new_session(conn, row["id"])
+    return {"token": token, "user": public_user(row)}
+
+
+@app.post("/api/auth/logout", status_code=204)
+def logout(user: User):
+    with engine.begin() as conn:
+        conn.execute(text("DELETE FROM sessions WHERE token_hash = :h"), {"h": user["token_hash"]})
+    return Response(status_code=204)
+
+
+# ── Expenses ─────────────────────────────────────────────────────────────────
+
+class ExpenseIn(BaseModel):
+    # The app uses Date.now() numbers as ids; accept them and store as text.
+    model_config = ConfigDict(coerce_numbers_to_str=True)
+
+    offline_id: str = Field(min_length=1, max_length=64)
+    name: str = Field("", max_length=200)
+    amount: float = 0
+    date: str = Field("", max_length=32)
+    cat: str = Field("", max_length=64)
+    type: str = Field("out", max_length=16)
+    recur: bool = False
+    freq: str = Field("", max_length=32)
+    note: str = Field("", max_length=1000)
+    method: str = Field("cash", max_length=32)
+
+
+ExpenseList = Annotated[list[ExpenseIn], Field(max_length=5000)]
+
+
+class ExpenseBatch(BaseModel):
+    expenses: ExpenseList
+
+
+# A tombstoned row is final: a stale device re-uploading it must not bring it back.
+UPSERT_EXPENSE = text("""
+    INSERT INTO expenses (user_id, offline_id, name, amount, date, cat, type, recur,
+                          freq, note, method, deleted, updated_at)
+    VALUES (:user_id, :offline_id, :name, :amount, :date, :cat, :type, :recur,
+            :freq, :note, :method, 0, :updated_at)
+    ON CONFLICT (user_id, offline_id) DO UPDATE SET
+        name = excluded.name, amount = excluded.amount, date = excluded.date,
+        cat = excluded.cat, type = excluded.type, recur = excluded.recur,
+        freq = excluded.freq, note = excluded.note, method = excluded.method,
+        updated_at = excluded.updated_at
+    WHERE expenses.deleted = 0
+""")
+
+
+@app.get("/api/expenses")
+def list_expenses(user: User):
+    with engine.connect() as conn:
+        rows = conn.execute(
+            text("SELECT offline_id, name, amount, date, cat, type, recur, freq, note, "
+                 "method, deleted, updated_at FROM expenses WHERE user_id = :u "
+                 "ORDER BY date DESC, offline_id DESC"),
+            {"u": user["id"]},
+        ).mappings().all()
+    return [{**r, "recur": r["recur"] == "1", "deleted": bool(r["deleted"])} for r in rows]
+
+
+@app.put("/api/expenses")
+def upsert_expenses(payload: Annotated[ExpenseList | ExpenseBatch, Body()], user: User):
+    items = payload.expenses if isinstance(payload, ExpenseBatch) else payload
+    if items:
+        stamp = now()
+        rows = [
+            {**e.model_dump(), "recur": "1" if e.recur else "0",
+             "user_id": user["id"], "updated_at": stamp}
+            for e in items
+        ]
+        with engine.begin() as conn:
+            conn.execute(UPSERT_EXPENSE, rows)
+    return {"saved": len(items)}
+
+
+@app.delete("/api/expenses/{offline_id}")
+def delete_expense(offline_id: str, user: User):
+    with engine.begin() as conn:
+        found = conn.execute(
+            text("UPDATE expenses SET deleted = 1, updated_at = :t "
+                 "WHERE user_id = :u AND offline_id = :o"),
+            {"t": now(), "u": user["id"], "o": offline_id},
+        ).rowcount
+    if not found:
+        raise HTTPException(404, "Expense not found")
+    return {"deleted": offline_id}
+
+
+# ── Prefs (profile, categories incl. budgets, quick-add) ─────────────────────
+
+def json_or_raw(value: str):
+    try:
+        return json.loads(value)
+    except ValueError:
+        return value
+
+
+@app.get("/api/prefs")
+def get_prefs(user: User):
+    with engine.connect() as conn:
+        rows = conn.execute(
+            text("SELECT key, value FROM prefs WHERE user_id = :u"), {"u": user["id"]}
+        ).all()
+    return {key: json_or_raw(value) for key, value in rows}
+
+
+@app.put("/api/prefs/{key}")
+def put_pref(key: Literal["profile", "categories", "quick_add"],
+             value: Annotated[Any, Body()], user: User):
+    raw = json.dumps(value)
+    if len(raw) > MAX_PREF_BYTES:
+        raise HTTPException(413, "Value too large")
+    with engine.begin() as conn:
+        conn.execute(
+            text("INSERT INTO prefs (user_id, key, value, updated_at) VALUES (:u, :k, :v, :t) "
+                 "ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value, "
+                 "updated_at = excluded.updated_at"),
+            {"u": user["id"], "k": key, "v": raw, "t": now()},
+        )
+    return {"key": key, "value": value}
+
+
+# ── Receipt scanner ──────────────────────────────────────────────────────────
+
+class ReceiptIn(BaseModel):
+    image_base64: str = Field(min_length=1, max_length=7_000_000)  # ~5 MB image
+    media_type: Literal["image/jpeg", "image/png", "image/gif", "image/webp"]
+    categories: list[Annotated[str, Field(max_length=64)]] = Field(default_factory=list, max_length=100)
+    currency: str = Field("FCFA", max_length=10)
+
+
+def extract_receipt(body: ReceiptIn) -> dict:
+    """Ask Claude to read the receipt; the prompt is built here, never by the client."""
+    categories = list(dict.fromkeys(body.categories)) or ["other"]
+    schema = {
+        "type": "object",
+        "properties": {
+            "name": {"type": "string"},
+            "amount": {"type": "number"},
+            "date": {"type": "string"},
+            "cat": {"type": "string", "enum": categories},
+            "type": {"type": "string", "enum": ["out", "in"]},
+            "note": {"type": "string"},
+        },
+        "required": ["name", "amount", "date", "cat", "type", "note"],
+        "additionalProperties": False,
+    }
+    prompt = (
+        "Read this receipt and describe it as one transaction.\n"
+        "- name: merchant or main item, at most 40 characters.\n"
+        "- amount: the total paid, as a number with no currency sign.\n"
+        f"- date: the receipt date as YYYY-MM-DD; use {date.today().isoformat()} if none is visible.\n"
+        "- cat: the category that fits best.\n"
+        "- type: \"out\" for money spent, \"in\" for money received.\n"
+        "- note: one useful extra detail, at most 60 characters, or an empty string.\n"
+        f"The currency is probably {body.currency}."
+    )
+    client = anthropic.Anthropic()  # reads ANTHROPIC_API_KEY
+    response = client.beta.messages.create(
+        model=RECEIPT_MODEL,
+        max_tokens=16000,
+        betas=["server-side-fallback-2026-07-01"],
+        fallbacks="default",  # on a policy decline, the API retries on a fallback model
+        output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
+        messages=[{
+            "role": "user",
+            "content": [
+                {"type": "image", "source": {"type": "base64", "media_type": body.media_type,
+                                             "data": body.image_base64}},
+                {"type": "text", "text": prompt},
+            ],
+        }],
+    )
+    if response.stop_reason == "refusal":
+        raise HTTPException(422, "Could not read this receipt")
+    if response.stop_reason == "max_tokens":
+        raise HTTPException(502, "Receipt scanner gave an incomplete answer, try again")
+    output = next(block.text for block in response.content if block.type == "text")
+    return json.loads(output)  # output_config.format guarantees valid JSON
+
+
+@app.post("/api/receipt")
+def receipt(body: ReceiptIn, user: User):
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        raise HTTPException(503, "Receipt scanning is not configured")
+    try:
+        return extract_receipt(body)
+    except anthropic.RateLimitError:
+        raise HTTPException(429, "Receipt scanner is busy, try again shortly") from None
+    except anthropic.APIStatusError as e:
+        raise HTTPException(502, f"Receipt scanner error ({e.status_code})") from None
+    except anthropic.APIConnectionError:
+        raise HTTPException(502, "Could not reach the receipt scanner") from None
+
+
+# ── Local dev only ───────────────────────────────────────────────────────────
+# On Vercel (which sets VERCEL=1) the CDN serves public/; mounting it there is
+# unsupported. Locally, `uvicorn app:app` serves the app and the API together.
+# Mounted last so the /api routes above match first.
+if not os.environ.get("VERCEL"):
+    from fastapi.staticfiles import StaticFiles
+
+    app.mount("/", StaticFiles(directory=Path(__file__).parent / "public", html=True), name="public")

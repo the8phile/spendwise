@@ -1,0 +1,213 @@
+"""Run with: python -m pytest -q"""
+import os
+import uuid
+from types import SimpleNamespace
+
+os.environ["DATABASE_URL"] = "sqlite://"  # in-memory, set before app import
+os.environ.pop("ANTHROPIC_API_KEY", None)
+
+import pytest  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy import text  # noqa: E402
+
+import app as srv  # noqa: E402
+
+client = TestClient(srv.app)
+
+
+def new_email() -> str:
+    return f"user-{uuid.uuid4().hex[:8]}@example.com"
+
+
+def signup(email=None, password="secret1", name="Ana"):
+    return client.post("/api/auth/signup",
+                       json={"email": email or new_email(), "password": password, "name": name})
+
+
+def auth(token: str) -> dict:
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture
+def token() -> str:
+    return signup().json()["token"]
+
+
+# ── Auth ─────────────────────────────────────────────────────────────────────
+
+def test_signup_returns_token_and_stores_only_hashes():
+    email = new_email()
+    r = signup(email=email.upper(), password="secret1")
+    assert r.status_code == 201
+    body = r.json()
+    assert body["user"]["email"] == email  # stored lowercase
+    assert body["user"]["name"] == "Ana"
+    with srv.engine.connect() as c:
+        user = c.execute(text("SELECT pw_hash FROM users WHERE email = :e"), {"e": email}).one()
+        sessions = c.execute(text("SELECT token_hash FROM sessions WHERE user_id = :u"),
+                             {"u": body["user"]["id"]}).scalars().all()
+    assert user.pw_hash != "secret1" and len(user.pw_hash) == 64
+    assert sessions == [srv.sha256_hex(body["token"])]
+
+
+def test_duplicate_email_is_409_case_insensitive():
+    email = new_email()
+    assert signup(email=email).status_code == 201
+    assert signup(email=email.upper()).status_code == 409
+
+
+@pytest.mark.parametrize("payload", [
+    {"email": "not-an-email", "password": "secret1", "name": "Ana"},
+    {"email": "a@b.co", "password": "12345", "name": "Ana"},
+    {"email": "a@b.co", "password": "secret1", "name": ""},
+])
+def test_signup_validation(payload):
+    assert client.post("/api/auth/signup", json=payload).status_code == 422
+
+
+def test_login_and_logout():
+    email = new_email()
+    signup(email=email, password="secret1")
+    assert client.post("/api/auth/login", json={"email": email, "password": "wrong!"}).status_code == 401
+    assert client.post("/api/auth/login",
+                       json={"email": new_email(), "password": "secret1"}).status_code == 401
+
+    r = client.post("/api/auth/login", json={"email": f"  {email.upper()} ", "password": "secret1"})
+    assert r.status_code == 200
+    tok = r.json()["token"]
+    assert r.json()["user"]["email"] == email
+    assert client.get("/api/expenses", headers=auth(tok)).status_code == 200
+
+    assert client.post("/api/auth/logout", headers=auth(tok)).status_code == 204
+    assert client.get("/api/expenses", headers=auth(tok)).status_code == 401
+
+
+@pytest.mark.parametrize("method,path", [
+    ("get", "/api/expenses"), ("put", "/api/expenses"), ("delete", "/api/expenses/1"),
+    ("get", "/api/prefs"), ("put", "/api/prefs/profile"), ("post", "/api/receipt"),
+    ("post", "/api/auth/logout"),
+])
+@pytest.mark.parametrize("headers", [{}, {"Authorization": "Bearer nope"}, {"Authorization": "Basic x"}])
+def test_protected_routes_reject_missing_or_bad_tokens(method, path, headers):
+    assert client.request(method, path, headers=headers, json=[]).status_code == 401
+
+
+# ── Expenses ─────────────────────────────────────────────────────────────────
+
+EXP = {"offline_id": 1732950000000, "name": "Taxi", "amount": 2500, "date": "2026-11-29",
+       "cat": "transport", "type": "out", "recur": False, "freq": "", "note": "", "method": "momo"}
+
+
+def test_expenses_bulk_upsert_update_and_tombstone(token):
+    h = auth(token)
+    second = {**EXP, "offline_id": "abc", "name": "Rent", "amount": 1234567.89,
+              "recur": True, "freq": "monthly"}
+    assert client.put("/api/expenses", headers=h, json=[EXP, second]).json() == {"saved": 2}
+
+    rows = {r["offline_id"]: r for r in client.get("/api/expenses", headers=h).json()}
+    assert set(rows) == {"1732950000000", "abc"}  # numeric ids come back as text
+    assert rows["abc"]["amount"] == 1234567.89  # no float4 rounding
+    assert rows["abc"]["recur"] is True and rows["1732950000000"]["recur"] is False
+    assert rows["1732950000000"]["method"] == "momo"
+    assert not any(r["deleted"] for r in rows.values())
+
+    # {"expenses": [...]} form updates in place
+    client.put("/api/expenses", headers=h, json={"expenses": [{**EXP, "amount": 3000}]})
+    rows = {r["offline_id"]: r for r in client.get("/api/expenses", headers=h).json()}
+    assert len(rows) == 2 and rows["1732950000000"]["amount"] == 3000
+
+    # delete -> tombstone stays visible, and a stale re-upload can't resurrect it
+    assert client.delete("/api/expenses/1732950000000", headers=h).status_code == 200
+    client.put("/api/expenses", headers=h, json=[{**EXP, "amount": 9999}])
+    row = next(r for r in client.get("/api/expenses", headers=h).json()
+               if r["offline_id"] == "1732950000000")
+    assert row["deleted"] is True and row["amount"] == 3000
+
+    assert client.delete("/api/expenses/missing", headers=h).status_code == 404
+    assert client.put("/api/expenses", headers=h, json=[]).json() == {"saved": 0}
+
+
+def test_expenses_are_private_per_user(token):
+    client.put("/api/expenses", headers=auth(token), json=[EXP])
+    other = signup().json()["token"]
+    assert client.get("/api/expenses", headers=auth(other)).json() == []
+    assert client.delete(f"/api/expenses/{EXP['offline_id']}", headers=auth(other)).status_code == 404
+
+
+def test_expense_validation(token):
+    bad = {**EXP, "name": "x" * 201}
+    assert client.put("/api/expenses", headers=auth(token), json=[bad]).status_code == 422
+
+
+# ── Prefs ────────────────────────────────────────────────────────────────────
+
+def test_prefs_roundtrip_and_key_whitelist(token):
+    h = auth(token)
+    cats = {"food": {"label": "Food", "budget": 50000}}
+    assert client.put("/api/prefs/categories", headers=h, json=cats).status_code == 200
+    client.put("/api/prefs/profile", headers=h, json={"name": "Ana", "currency": "FCFA"})
+    client.put("/api/prefs/profile", headers=h, json={"name": "Ana B", "currency": "EUR"})
+    assert client.get("/api/prefs", headers=h).json() == {
+        "categories": cats, "profile": {"name": "Ana B", "currency": "EUR"}}
+    assert client.put("/api/prefs/password", headers=h, json={}).status_code == 422
+
+
+def test_prefs_returns_raw_text_when_not_json(token):
+    with srv.engine.begin() as c:
+        user_id = c.execute(text("SELECT user_id FROM sessions WHERE token_hash = :h"),
+                            {"h": srv.sha256_hex(token)}).scalar_one()
+        c.execute(text("INSERT INTO prefs VALUES (:u, 'quick_add', 'not json', 't')"), {"u": user_id})
+    assert client.get("/api/prefs", headers=auth(token)).json() == {"quick_add": "not json"}
+
+
+# ── Receipt ──────────────────────────────────────────────────────────────────
+
+RECEIPT = {"image_base64": "aGVsbG8=", "media_type": "image/jpeg",
+           "categories": ["food", "transport"], "currency": "FCFA"}
+
+
+def test_receipt_is_503_without_api_key(token, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    assert client.post("/api/receipt", headers=auth(token), json=RECEIPT).status_code == 503
+
+
+def test_receipt_rejects_unknown_media_type(token, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    bad = {**RECEIPT, "media_type": "application/pdf"}
+    assert client.post("/api/receipt", headers=auth(token), json=bad).status_code == 422
+
+
+def test_receipt_success_with_mocked_claude(token, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    sent = {}
+    answer = '{"name": "Dovv", "amount": 18500, "date": "2026-11-29", "cat": "food", "type": "out", "note": ""}'
+
+    class FakeMessages:
+        def create(self, **kwargs):
+            sent.update(kwargs)
+            return SimpleNamespace(stop_reason="end_turn", content=[
+                SimpleNamespace(type="thinking", thinking=""),
+                SimpleNamespace(type="text", text=answer),
+            ])
+
+    fake = SimpleNamespace(beta=SimpleNamespace(messages=FakeMessages()))
+    monkeypatch.setattr(srv.anthropic, "Anthropic", lambda: fake)
+
+    r = client.post("/api/receipt", headers=auth(token), json=RECEIPT)
+    assert r.status_code == 200
+    assert r.json()["amount"] == 18500 and r.json()["cat"] == "food"
+
+    # Prompt and schema are built server-side from the request fields.
+    assert sent["model"] == srv.RECEIPT_MODEL
+    schema = sent["output_config"]["format"]["schema"]
+    assert schema["properties"]["cat"]["enum"] == ["food", "transport"]
+    image = sent["messages"][0]["content"][0]
+    assert image["source"] == {"type": "base64", "media_type": "image/jpeg", "data": "aGVsbG8="}
+
+
+def test_receipt_refusal_is_422(token, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    refused = SimpleNamespace(stop_reason="refusal", content=[])
+    fake = SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(create=lambda **_: refused)))
+    monkeypatch.setattr(srv.anthropic, "Anthropic", lambda: fake)
+    assert client.post("/api/receipt", headers=auth(token), json=RECEIPT).status_code == 422

@@ -1750,180 +1750,197 @@ body.is-offline { margin-top: 40px; }
 /* Light mode splash stays dark intentionally — it's a loading screen */
 </style>
 
-<!-- ═══ SUPABASE CLIENT ═══ -->
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.3/dist/umd/supabase.min.js"></script>
+<!-- ═══ CLOUD SYNC: SpendWise API (app.py on Vercel, Neon Postgres) ═══ -->
 <script>
-// ── Supabase connection ──────────────────────────────────────────────────────
-const SUPABASE_URL  = 'https://rjnsnodvqwwhkxbznzqa.supabase.co';
-const SUPABASE_KEY  = 'sb_publishable_YEpzMipxj0H2UQZjM6c81g_qATqgjNS';
-const _supa         = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+// Every cloud call goes to the same-origin /api routes served by app.py.
+// Free text (names, notes) is stored in the cloud in the app's already-escaped
+// form, exactly as it lives in localStorage, so nothing read back is escaped again.
 
-// authSignIn/authSignUp — these are called from the login/signup flow but were
-// missing from the app entirely. Their absence caused a ReferenceError the
-// instant anyone tried to sign in or sign up with cloud sync, which — since
-// nothing in the calling code caught it — left the "Please wait…" button
-// stuck forever and silently prevented ANY row from ever reaching Supabase.
-async function authSignIn(email, pw) {
+const API_TOKEN_KEY           = 'sw_api_token';
+const API_PENDING_DELETES_KEY = 'sw_pending_deletes';
+
+function apiToken() { try { return localStorage.getItem(API_TOKEN_KEY) || ''; } catch (e) { return ''; } }
+function apiSetToken(token) {
+  try { token ? localStorage.setItem(API_TOKEN_KEY, token) : localStorage.removeItem(API_TOKEN_KEY); } catch (e) {}
+}
+function cloudAvailable() { return !agIsFileProtocol(); }   // file:// has no /api
+function cloudSignedIn()  { return cloudAvailable() && !!apiToken(); }
+
+/** fetch() wrapper: JSON in/out, bearer token, Error with .status on failure. */
+async function api(method, path, body) {
+  const headers = {};
+  const token = apiToken();
+  if (token) headers['Authorization'] = 'Bearer ' + token;
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const res = await fetch('/api' + path, {
+    method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  let data = null;
+  if (res.status !== 204) { try { data = await res.json(); } catch (e) {} }
+  if (!res.ok) {
+    if (res.status === 401 && token) apiSetToken('');   // session gone; the next login makes a new one
+    const detail = data && data.detail;
+    const err = new Error(typeof detail === 'string' ? detail
+      : (Array.isArray(detail) && detail[0] && detail[0].msg) || ('Server error ' + res.status));
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+// ── Auth ─────────────────────────────────────────────────────────────────────
+// Returns { error, status, user }. status tells "wrong password" (401) from
+// "email already taken" (409) from "no connection" (undefined).
+async function authCall(path, payload) {
   try {
-    const { data, error } = await _supa.auth.signInWithPassword({ email, password: pw });
-    if (error) return { error: error.message, user: null };
-    return { error: null, user: data.user };
+    const r = await api('POST', path, payload);
+    apiSetToken(r.token);
+    return { error: null, status: 200, user: r.user };
   } catch (e) {
-    return { error: e.message || 'Sign-in failed', user: null };
+    return { error: e.message || 'Could not reach the server', status: e.status, user: null };
   }
 }
-async function authSignUp(email, pw, name) {
-  try {
-    const { data, error } = await _supa.auth.signUp({
-      email, password: pw, options: { data: { name } }
-    });
-    if (error) return { error: error.message, user: null };
-    return { error: null, user: data.user };
-  } catch (e) {
-    return { error: e.message || 'Sign-up failed', user: null };
+function authSignIn(email, pw)       { return authCall('/auth/login',  { email, password: pw }); }
+function authSignUp(email, pw, name) { return authCall('/auth/signup', { email, password: pw, name }); }
+
+// ── Expenses ─────────────────────────────────────────────────────────────────
+function expenseToApi(exp) {
+  return {
+    offline_id: String(exp.id), name: exp.name || '', amount: Number(exp.amount) || 0,
+    date: exp.date || '', cat: exp.cat || '', type: exp.type || 'out', recur: !!exp.recur,
+    freq: exp.freq || '', note: exp.note || '', method: exp.method || 'cash',
+  };
+}
+function expenseFromApi(row) {
+  return {
+    // Local ids are Date.now() numbers and delExp() compares them with ===.
+    id: /^\d+$/.test(row.offline_id) ? Number(row.offline_id) : row.offline_id,
+    name: row.name, amount: Number(row.amount), date: row.date, cat: row.cat, type: row.type,
+    recur: !!row.recur, freq: row.freq, note: row.note, method: row.method || 'cash',
+  };
+}
+
+function pendingDeletes() {
+  try { return JSON.parse(localStorage.getItem(API_PENDING_DELETES_KEY) || '[]'); } catch (e) { return []; }
+}
+function setPendingDeletes(ids) {
+  try { localStorage.setItem(API_PENDING_DELETES_KEY, JSON.stringify(ids)); } catch (e) {}
+}
+
+/** Save one expense to the cloud (called after the localStorage save). */
+async function cloudSaveExpense(exp) {
+  if (!cloudSignedIn()) {
+    if (!window._sw_warnedNoCloud) {
+      window._sw_warnedNoCloud = true;
+      setTimeout(function(){ if (typeof toast === 'function') toast('⚠️ Not connected to cloud backup — this expense is saved on this device only.', '⚠️'); }, 400);
+    }
+    return;
+  }
+  try { await api('PUT', '/expenses', [expenseToApi(exp)]); }
+  catch (e) { console.warn('[Cloud] Save failed, next sync retries it:', e.message); }
+}
+
+/** Delete one expense in the cloud. Queued first, so an offline delete is retried
+ *  on the next sync instead of the cloud copy coming back. */
+async function cloudDeleteExpense(offlineId) {
+  if (!cloudAvailable() || !USER_PROFILE.accountEmail) return;   // guests have no cloud copy
+  const id = String(offlineId);
+  setPendingDeletes(Array.from(new Set(pendingDeletes().concat(id))));
+  if (!cloudSignedIn()) return;
+  try { await api('DELETE', '/expenses/' + encodeURIComponent(id)); }
+  catch (e) {
+    if (e.status !== 404) { console.warn('[Cloud] Delete failed, next sync retries it:', e.message); return; }
+  }
+  setPendingDeletes(pendingDeletes().filter(function(x) { return x !== id; }));
+}
+
+// ── Prefs: profile, categories (with budgets), quick-add buttons ─────────────
+const _cloudPrefsSent = {};   // key -> JSON last saved to (or read from) the cloud
+let _cloudPrefsTimer = null;
+
+function localPrefs() {
+  return {
+    profile:    { name: USER_PROFILE.name || '', currency: USER_PROFILE.currency || 'FCFA' },
+    categories: categories,
+    quick_add:  loadQuickAddItems(),
+  };
+}
+
+/** Called by save(), saveProfile() and saveQuickAddItems(); batches edits. */
+function cloudQueuePrefs() {
+  if (!cloudSignedIn()) return;
+  clearTimeout(_cloudPrefsTimer);
+  _cloudPrefsTimer = setTimeout(function() { cloudPushPrefs(); }, 1500);
+}
+
+async function cloudPushPrefs(keys) {
+  const prefs = localPrefs();
+  for (const key of keys || Object.keys(prefs)) {
+    const json = JSON.stringify(prefs[key]);
+    if (_cloudPrefsSent[key] === json) continue;
+    try { await api('PUT', '/prefs/' + key, prefs[key]); _cloudPrefsSent[key] = json; }
+    catch (e) { console.warn('[Cloud] Saving ' + key + ' failed:', e.message); }
   }
 }
 
-// ── Supabase DB helpers ──────────────────────────────────────────────────────
+// ── Full sync ────────────────────────────────────────────────────────────────
+// Order: send queued deletes, push every local expense (the server ignores rows
+// it has already deleted), then pull: drop deleted rows, add rows this device lacks.
+// Prefs: the cloud copy wins; keys the cloud doesn't have yet are uploaded.
+// ponytail: pushes all local expenses on each sync (no change tracking); fine for
+// a few thousand rows. Track changed ids if payloads ever get large.
+let _cloudSyncing = null;
+function cloudSync() {
+  if (!cloudSignedIn()) return Promise.resolve(false);
+  if (!_cloudSyncing) _cloudSyncing = _cloudSyncOnce().finally(function() { _cloudSyncing = null; });
+  return _cloudSyncing;
+}
 
-/** Save one expense to Supabase (called after localStorage save) */
-async function supabaseSaveExpense(exp) {
+async function _cloudSyncOnce() {
   try {
-    const { data: { user } } = await _supa.auth.getUser();
-    if (!user) {
-      if (!window._sw_warnedNoCloud) {
-        window._sw_warnedNoCloud = true;
-        setTimeout(function(){ if (typeof toast === 'function') toast('⚠️ Not connected to cloud backup — this expense is saved on this device only.', '⚠️'); }, 400);
-      }
-      return;   // not signed in — skip cloud save
+    for (const id of pendingDeletes()) {
+      try { await api('DELETE', '/expenses/' + encodeURIComponent(id)); }
+      catch (e) { if (e.status !== 404) throw e; }
+      setPendingDeletes(pendingDeletes().filter(function(x) { return x !== id; }));
     }
-    const { error } = await _supa.from('sw_expenses').upsert({
-      id:         exp.supaId || undefined,
-      user_id:    user.id,
-      name:       exp.name,
-      amount:     exp.amount,
-      date:       exp.date,
-      cat:        exp.cat,
-      type:       exp.type,
-      recur:      exp.recur || false,
-      freq:       exp.freq  || '',
-      note:       exp.note  || '',
-      method:     exp.method || 'cash',
-      offline_id: exp.id,
-      synced_at:  new Date().toISOString(),
-    }, { onConflict: 'offline_id,user_id', ignoreDuplicates: false });
-    if (error) console.warn('[Supabase] Save expense error:', error.message);
-    else console.log('[Supabase] Expense saved:', exp.name);
-  } catch(e) { console.warn('[Supabase] Save expense failed:', e.message); }
-}
-
-/** Delete one expense from Supabase */
-async function supabaseDeleteExpense(offlineId) {
-  try {
-    const { data: { user } } = await _supa.auth.getUser();
-    if (!user) return;
-    await _supa.from('sw_expenses').delete()
-      .eq('user_id', user.id)
-      .eq('offline_id', offlineId);
-  } catch(e) { console.warn('[Supabase] Delete failed:', e.message); }
-}
-
-/** Load all expenses from Supabase and merge into local array */
-async function supabaseLoadExpenses() {
-  try {
-    const { data: { user } } = await _supa.auth.getUser();
-    if (!user) return;
-    const { data, error } = await _supa.from('sw_expenses')
-      .select('*')
-      .eq('user_id', user.id)
-      .order('date', { ascending: false });
-    if (error) { console.warn('[Supabase] Load error:', error.message); return; }
-    if (!data || !data.length) return;
-    // Merge cloud data into local expenses (cloud wins for conflicts)
-    const localIds = new Set(expenses.map(e => e.id));
-    let added = 0;
-    data.forEach(row => {
-      const localId = row.offline_id || row.id;
-      if (!localIds.has(localId)) {
-        // NOTE: name/note are NOT re-escaped here. addExpense() escapes them
-        // once, before they're ever saved locally or pushed to Supabase, so
-        // by the time they come back down through this sync path they are
-        // already-safe text. Escaping again here would double-encode it
-        // (turning "&amp;" into "&amp;amp;").
-        expenses.push({
-          id:    localId,
-          supaId:row.id,
-          name:  row.name,
-          amount:parseFloat(row.amount),
-          date:  row.date,
-          cat:   row.cat,
-          type:  row.type,
-          recur: row.recur,
-          freq:  row.freq,
-          note:  row.note,
-          method:row.method || 'cash',
-        });
-        added++;
-      }
-    });
-    if (added > 0) {
-      save();
-      syncBadges();
-      console.log('[Supabase] Loaded', added, 'expense(s) from cloud');
+    for (let i = 0; i < expenses.length; i += 1000) {
+      await api('PUT', '/expenses', expenses.slice(i, i + 1000).map(expenseToApi));
     }
-  } catch(e) { console.warn('[Supabase] Load failed:', e.message); }
-}
 
-/** Save user profile (name, currency, theme) to Supabase */
-async function supabaseSaveProfile() {
-  try {
-    const { data: { user } } = await _supa.auth.getUser();
-    if (!user) return;
-    await _supa.from('sw_profiles').upsert({
-      id:       user.id,
-      name:     USER_PROFILE.name     || '',
-      currency: USER_PROFILE.currency || 'FCFA',
-      theme:    USER_PROFILE.theme    || 'dark',
-    }, { onConflict: 'id' });
-  } catch(e) { console.warn('[Supabase] Profile save failed:', e.message); }
-}
+    const rows    = await api('GET', '/expenses');
+    const deleted = new Set(rows.filter(function(r) { return r.deleted; }).map(function(r) { return r.offline_id; }));
+    const kept    = expenses.filter(function(e) { return !deleted.has(String(e.id)); });
+    const have    = new Set(kept.map(function(e) { return String(e.id); }));
+    const added   = rows.filter(function(r) { return !r.deleted && !have.has(r.offline_id); }).map(expenseFromApi);
+    expenses = kept.concat(added);
 
-/** Load user profile from Supabase */
-async function supabaseLoadProfile() {
-  try {
-    const { data: { user } } = await _supa.auth.getUser();
-    if (!user) return;
-    const { data } = await _supa.from('sw_profiles')
-      .select('*').eq('id', user.id).single();
-    if (!data) return;
-    USER_PROFILE.name     = data.name     || USER_PROFILE.name;
-    USER_PROFILE.currency = data.currency || USER_PROFILE.currency;
-    USER_PROFILE.theme    = data.theme    || USER_PROFILE.theme;
-    saveProfile();
-    applyTheme(USER_PROFILE.theme, false);
-    updateGreeting();
-    console.log('[Supabase] Profile loaded:', USER_PROFILE.name);
-  } catch(e) { console.warn('[Supabase] Profile load failed:', e.message); }
-}
-
-/** On init: sign in anonymously if not signed in, then load cloud data */
-async function supabaseInit() {
-  try {
-    let { data: { session } } = await _supa.auth.getSession();
-    if (!session) {
-      // Auto sign-in anonymously so data is tied to this device/browser
-      const { data, error } = await _supa.auth.signInAnonymously();
-      if (error) { console.warn('[Supabase] Anonymous sign-in failed:', error.message); return; }
-      console.log('[Supabase] Signed in anonymously:', data.user.id);
-    } else {
-      console.log('[Supabase] Session restored:', session.user.id);
+    const prefs = await api('GET', '/prefs');
+    if (prefs.categories) categories = prefs.categories;
+    if (prefs.quick_add)  saveQuickAddItems(prefs.quick_add);
+    if (prefs.profile) {
+      USER_PROFILE.name     = prefs.profile.name     || USER_PROFILE.name;
+      USER_PROFILE.currency = prefs.profile.currency || USER_PROFILE.currency;
     }
-    // Load cloud data after session is ready
-    await supabaseLoadProfile();
-    await supabaseLoadExpenses();
-    renderDashboard();
-    syncBadges();
-  } catch(e) { console.warn('[Supabase] Init failed:', e.message); }
+    const now = localPrefs();
+    Object.keys(prefs).forEach(function(k) { _cloudPrefsSent[k] = JSON.stringify(now[k]); });
+    save(); saveProfile();
+    await cloudPushPrefs(Object.keys(now).filter(function(k) { return !(k in prefs); }));
+    console.log('[Cloud] Synced:', expenses.length, 'expense(s)');
+    return true;
+  } catch (e) {
+    console.warn('[Cloud] Sync failed:', e.message);
+    if (e.status === 401) toast('⚠️ Cloud session expired — log in again to sync.', '⚠️');
+    return false;
+  }
+}
+
+/** Re-render after a sync changed data under the open page. */
+function cloudRefreshViews() {
+  [updateGreeting, syncBadges, runDetector, invalidatePlanner, renderDashboard, renderQuickAdd]
+    .forEach(function(fn) { try { fn(); } catch (e) {} });
+  try {
+    if (document.querySelector('.page.active')?.id === 'p-expenses') renderExpenses(expenses);
+  } catch (e) {}
 }
 </script>
 <nav class="mobile-nav" id="mobile-nav">
@@ -3221,6 +3238,7 @@ function save() {
   // Always write to THIS user's scoped keys
   localStorage.setItem(getUserExpKey(),  JSON.stringify(expenses));
   localStorage.setItem(getUserCatKey(),  JSON.stringify(categories));
+  cloudQueuePrefs();   // categories + budgets
 }
 
 /**
@@ -3349,7 +3367,7 @@ function setPaymentMethod(btn) {
 
 // Monotonic ID generator — Date.now() alone can collide when multiple
 // expenses are added within the same millisecond (fast quick-add taps,
-// programmatic bulk adds), which would make delExp()/Supabase's
+// programmatic bulk adds), which would make delExp()/cloud sync's
 // offline_id matching remove or overwrite the wrong row.
 let _lastExpId = 0;
 function nextExpId() {
@@ -3381,7 +3399,7 @@ function addExpense() {
   runDetector();
   invalidatePlanner();
   // ── Cloud save ──────────────────────────────────────────────────────────────
-  supabaseSaveExpense(expenses[expenses.length - 1]);
+  cloudSaveExpense(expenses[expenses.length - 1]);
   toast('Transaction saved ✓');
 }
 
@@ -3420,7 +3438,7 @@ function delExp(id) {
   syncBadges();
   runDetector();
   invalidatePlanner();
-  supabaseDeleteExpense(id);   // ← remove from cloud too
+  cloudDeleteExpense(id);   // ← remove from cloud too
   const activeId = document.querySelector('.page.active')?.id?.replace('p-','');
   if (activeId==='expenses')   renderExpenses(expenses);
   if (activeId==='categories') renderCategories();
@@ -6194,6 +6212,7 @@ var USER_PROFILE = (function() {
 
 function saveProfile() {
   localStorage.setItem('sw_profile', JSON.stringify(USER_PROFILE));
+  cloudQueuePrefs();
 }
 function updateGreeting() {
   var name = USER_PROFILE.name || 'there';
@@ -6219,8 +6238,8 @@ if (ttBtn) ttBtn.addEventListener('click', toggleTheme);
 function agIsFileProtocol() { return window.location.protocol === 'file:'; }
 
 // ── Password hashing ─────────────────────────────────────────────────────────
-// Local accounts are an offline (file://) fallback only — real auth happens via
-// Supabase. Even so, a plaintext-reversible hash stored in localStorage was a
+// Local accounts are an offline (file://) fallback only — real auth happens on
+// the SpendWise server (/api/auth). Even so, a plaintext-reversible hash stored in localStorage was a
 // serious weakness (a 32-bit rolling hash with no salt, crackable instantly).
 // This derives a per-account random salt and runs PBKDF2-HMAC-SHA256 with a
 // high iteration count via the Web Crypto API, which is what the platform
@@ -6319,8 +6338,8 @@ function agPwStrength(pw){
 function agForgotPw(){
   var email=(document.getElementById('ag-li-email').value||'').trim();
   if(!email){agShowError('Enter your email first.');return;}
-  if(agIsFileProtocol()||!_supa){agShowError('Password reset only works via the web version (https://). Open your Vercel link to reset.');return;}
-  _supa.auth.resetPasswordForEmail(email).then(function(r){if(r.error)agShowError(r.error.message);else agShowSuccess('Reset email sent to '+email+'!');}).catch(function(e){agShowError(e.message);});
+  // The SpendWise server can't send email yet, so there is no reset link to send.
+  agShowError('Password reset by email is not available yet. Log in on a device where you are still signed in, or contact the app owner.');
 }
 
 function agBootApp(){
@@ -6338,8 +6357,7 @@ function agBootApp(){
   try{renderQuickAdd();}catch(e){}
   try{nav('dashboard',null);}catch(e){}
   try{setMobTab('dashboard');}catch(e){}
-  if(_supa){_supa.auth.getSession().then(function(r){var u=r&&r.data&&r.data.session&&r.data.session.user;updateAuthUI(u||null);}).catch(function(){updateAuthUI(null);});}
-  else updateAuthUI(null);
+  updateAuthUI(cloudSignedIn() ? { email: USER_PROFILE.accountEmail } : null);
 }
 
 function agDoGuest(){
@@ -6368,12 +6386,19 @@ async function agDoSignUp(){
   expenses=[];categories=JSON.parse(JSON.stringify(DEFAULT_CATS));save();
   USER_PROFILE.name=name;USER_PROFILE.accountEmail=email;USER_PROFILE.setup=true;saveProfile();
 
-  // STEP 2: Try cloud sync in background (https:// only, never blocks)
-  if(!agIsFileProtocol()&&_supa){
-    try{
-      var r=await authSignUp(email,pw,name);
-      if(!r.error){await new Promise(function(res){setTimeout(res,700);});var lr=await authSignIn(email,pw);if(!lr.error)await supabaseSaveProfile();}
-    }catch(e){console.warn('[Auth] Cloud signup skipped:',e.message);}
+  // STEP 2: Create the cloud account (https:// only; the app still works if this fails)
+  if(cloudAvailable()){
+    var r=await authSignUp(email,pw,name);
+    // 409: this email already has a cloud account (e.g. made on another device).
+    // Same password = same person, so log in and pull that account's data.
+    if(r.status===409) r=await authSignIn(email,pw);
+    if(!r.error) await cloudSync();
+    else{
+      console.warn('[Auth] Cloud signup failed:',r.error);
+      setTimeout(function(){toast(r.status===401
+        ?'⚠️ This email already has a cloud account with a different password — data is saved on this device only.'
+        :'⚠️ Could not reach cloud backup — data is saved on this device only for now.','⚠️');},900);
+    }
   }
 
   agSetLoading('ag-signup-btn',false,'Create Account');
@@ -6408,27 +6433,35 @@ async function agDoLoginInner(email,pw){
     // isNewAccount = false → load their existing local data
     switchToUserAccount(local.email, false);
     USER_PROFILE.name=local.name;USER_PROFILE.setup=true;saveProfile();
-    if(!agIsFileProtocol()&&_supa){
-      try{
-        var r2=await authSignIn(email,pw);
-        if(!r2.error){await supabaseLoadProfile();await supabaseLoadExpenses();}
-        else{console.warn('[Auth] Cloud sign-in failed after local login:',r2.error.message);setTimeout(function(){toast('⚠️ Signed in on this device only — cloud backup is NOT connected. Your password may not match your online account, so new expenses will be lost if this browser is cleared.','⚠️');},900);}
-      }catch(e){console.warn('[Auth] Cloud sign-in threw:',e.message);setTimeout(function(){toast('⚠️ Could not reach cloud backup — changes are local-only for now.','⚠️');},900);}
+    if(cloudAvailable()){
+      var r2=await authSignIn(email,pw);
+      // 401 on a password that just matched the local account = no cloud account
+      // yet (e.g. made before the move off Supabase). Create it now; the sync
+      // below uploads everything this device has.
+      if(r2.status===401) r2=await authSignUp(email,pw,local.name);
+      if(!r2.error) await cloudSync();
+      else{
+        console.warn('[Auth] Cloud sign-in failed after local login:',r2.error);
+        setTimeout(function(){toast(r2.status===409
+          ?'⚠️ Signed in on this device only — your cloud account has a different password, so new expenses will be lost if this browser is cleared.'
+          :'⚠️ Could not reach cloud backup — changes are local-only for now.','⚠️');},900);
+      }
     }
     agSetLoading('ag-login-btn',false,'Login');
     agBootApp();toast('Welcome back, '+local.name+'!');return;
   }
 
-  // Step 2: Try Supabase (https only)
-  if(!agIsFileProtocol()&&_supa){
+  // Step 2: Cloud account not yet on this device (https only)
+  if(cloudAvailable()){
     var res=await authSignIn(email,pw);
     if(!res.error&&res.user){
-      var uname=escHtml((res.user.user_metadata&&res.user.user_metadata.name)?res.user.user_metadata.name:email.split('@')[0]);
+      // The cloud stores the name in the app's escaped form (see CLOUD SYNC block).
+      var uname=res.user.name||escHtml(email.split('@')[0]);
       await agSaveLocalAccount(uname,email,pw);
       // Switch to this cloud account's data bucket (load their existing data, not empty)
       switchToUserAccount(email, false);
       USER_PROFILE.name=uname;USER_PROFILE.setup=true;saveProfile();
-      await supabaseLoadProfile();await supabaseLoadExpenses();
+      await cloudSync();
       agSetLoading('ag-login-btn',false,'Login');
       agBootApp();toast('Welcome back, '+uname+'!');return;
     }
@@ -6471,6 +6504,7 @@ function loadQuickAddItems() {
 
 function saveQuickAddItems(items) {
   try { localStorage.setItem('sw_quick_add', JSON.stringify(items)); } catch(e) {}
+  cloudQueuePrefs();
 }
 
 function renderQuickAdd() {
@@ -6778,12 +6812,10 @@ function handleReceiptFile(input) {
     return;
   }
 
-  _receiptMime = file.type || 'image/jpeg';
-
   var reader = new FileReader();
-  reader.onload = function(e) {
-    var dataUrl = e.target.result;
-    // Extract base64 part (remove "data:image/jpeg;base64," prefix)
+  reader.onload = function(e) { shrinkImage(e.target.result, 1568, function(dataUrl) {
+    // Extract type and base64 part from "data:image/jpeg;base64,...."
+    _receiptMime   = dataUrl.slice(5, dataUrl.indexOf(';'));
     _receiptBase64 = dataUrl.split(',')[1];
 
     // Show preview
@@ -6796,8 +6828,28 @@ function handleReceiptFile(input) {
     document.getElementById('receipt-result').style.display   = 'none';
     document.getElementById('receipt-fill-btn').style.display = 'none';
     showReceiptStatus('info', '📷 Photo loaded — tap "Read Receipt" to extract the details.');
-  };
+  }); };
   reader.readAsDataURL(file);
+}
+
+// Phone photos are often several MB, but Vercel caps request bodies at 4.5 MB and
+// Claude reads receipts fine at ~1568 px, so send a resized JPEG. If the browser
+// can't decode the image (e.g. HEIC outside Safari), send the original.
+function shrinkImage(dataUrl, maxSide, done) {
+  var img = new Image();
+  img.onload = function() {
+    var scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+    var canvas = document.createElement('canvas');
+    canvas.width  = Math.round(img.width * scale);
+    canvas.height = Math.round(img.height * scale);
+    var ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';   // JPEG has no transparency
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    done(canvas.toDataURL('image/jpeg', 0.85));
+  };
+  img.onerror = function() { done(dataUrl); };
+  img.src = dataUrl;
 }
 
 function showReceiptStatus(type, msg) {
@@ -6834,65 +6886,21 @@ async function scanReceipt() {
   btn.disabled = true;
   showReceiptStatus('loading', '🤖 Claude AI is reading your receipt… (takes ~5 seconds)');
 
-  var currency = (USER_PROFILE && USER_PROFILE.currency) || 'FCFA';
-  var cats = Object.keys(categories).map(function(k) {
-    return k + ' (' + (categories[k].label || k) + ')';
-  }).join(', ');
-
-  var prompt = 'You are a receipt parser. Analyze this receipt image and extract the following information. ' +
-    'Respond ONLY with a valid JSON object — no markdown, no explanation, no backticks. ' +
-    'JSON schema: {"name": "string (merchant/item name, max 40 chars)", ' +
-    '"amount": number (total amount paid, numeric only), ' +
-    '"date": "YYYY-MM-DD (date on receipt, or today if not visible)", ' +
-    '"cat": "string (best matching category from: ' + cats + ')", ' +
-    '"type": "out" or "in", ' +
-    '"note": "string (any useful extra detail from receipt, max 60 chars, empty string if none)"} ' +
-    'Currency on this receipt is likely ' + currency + '. ' +
-    'Today is ' + new Date().toISOString().split('T')[0] + '.';
-
   try {
-    var response = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: 'claude-sonnet-4-6',
-        max_tokens: 300,
-        messages: [{
-          role: 'user',
-          content: [
-            {
-              type: 'image',
-              source: {
-                type: 'base64',
-                media_type: _receiptMime,
-                data: _receiptBase64
-              }
-            },
-            { type: 'text', text: prompt }
-          ]
-        }]
-      })
-    });
-
-    if (!response.ok) {
-      var errData = await response.json().catch(function() { return {}; });
-      throw new Error(errData.error && errData.error.message ? errData.error.message : 'API error ' + response.status);
-    }
-
-    var data = await response.json();
-    var rawText = '';
-    if (data.content && data.content.length > 0) {
-      rawText = data.content[0].text || '';
-    }
-
-    // Parse JSON from response
-    var parsed = null;
+    // The server holds the Claude API key and builds the prompt (POST /api/receipt).
+    if (!cloudSignedIn()) throw new Error('Log in with an account (not as guest) to use the receipt scanner.');
+    var parsed;
     try {
-      // Strip any accidental markdown fences
-      var clean = rawText.replace(/```json|```/g, '').trim();
-      parsed = JSON.parse(clean);
-    } catch(e) {
-      throw new Error('Could not read receipt data. Try a clearer photo.');
+      parsed = await api('POST', '/receipt', {
+        image_base64: _receiptBase64,
+        media_type:   _receiptMime,
+        categories:   Object.keys(categories),
+        currency:     (USER_PROFILE && USER_PROFILE.currency) || 'FCFA'
+      });
+    } catch (e) {
+      if (e.status === 503) throw new Error('Receipt scanning is not set up on the server yet.');
+      if (e.status === 413) throw new Error('Photo too large. Try a smaller image.');
+      throw e;
     }
 
     _receiptResult = parsed;
@@ -7017,25 +7025,13 @@ function _netGoOnline() {
   _updateNetDot(true, 'Syncing…');
   clearTimeout(_netSyncTimer);
 
-  // Auto-sync local expenses to cloud if signed in
-  if (_supa && !agIsFileProtocol()) {
-    _supa.auth.getSession().then(function(res) {
-      var sess = res && res.data && res.data.session;
-      if (sess && sess.user && expenses.length > 0) {
-        var pending = expenses.map(function(exp) {
-          return supabaseSaveExpense(exp).catch(function(){});
-        });
-        Promise.all(pending).then(function() {
-          _updateNetDot(true, 'Synced ✓');
-          _netSyncTimer = setTimeout(function() { _updateNetDot(true, 'Online'); }, 3000);
-        }).catch(function() { _updateNetDot(true, 'Online'); });
-      } else {
-        _updateNetDot(true, 'Online');
-      }
-    }).catch(function() { _updateNetDot(true, 'Online'); });
-  } else {
-    _updateNetDot(true, 'Online');
-  }
+  // Two-way sync with the cloud if signed in
+  cloudSync().then(function(ok) {
+    if (!ok) { _updateNetDot(true, 'Online'); return; }
+    cloudRefreshViews();
+    _updateNetDot(true, 'Synced ✓');
+    _netSyncTimer = setTimeout(function() { _updateNetDot(true, 'Online'); }, 3000);
+  });
 }
 
 function _netGoOffline() {
@@ -7094,23 +7090,10 @@ function agShowGate() {
 
 (function decideAuthFlow(){
   try {
-    if (_supa && !agIsFileProtocol()) {
-      _supa.auth.getSession()
-        .then(function(res) {
-          try {
-            var sess = res && res.data && res.data.session;
-            if (sess && sess.user) {
-              USER_PROFILE.accountEmail = sess.user.email; saveProfile();
-              supabaseLoadProfile()
-                .then(function() { return supabaseLoadExpenses(); })
-                .then(function() { _authGateShown = true; agBootApp(); updateAuthUI(sess.user); })
-                .catch(function() { _authGateShown = true; agBootApp(); });
-            } else {
-              agShowGate();
-            }
-          } catch(e) { agShowGate(); }
-        })
-        .catch(function() { agShowGate(); });
+    if (cloudSignedIn() && USER_PROFILE.accountEmail) {
+      // Signed in earlier: open straight away from this device's data, then sync.
+      agBootApp();
+      cloudSync().then(function(ok) { if (ok) cloudRefreshViews(); });
     } else {
       agShowGate();
     }

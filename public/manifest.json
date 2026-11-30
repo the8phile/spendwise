@@ -1,0 +1,22 @@
+{
+  "name": "SpendWise — Smart Finance",
+  "short_name": "SpendWise",
+  "description": "Smart personal finance tracker with offline support and AI insights.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0f1117",
+  "theme_color": "#00d4aa",
+  "lang": "en",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/icons/apple-touch-180.png", "sizes": "180x180", "type": "image/png" }
+  ],
+  "shortcuts": [
+    { "name": "Add Expense", "url": "/?page=add", "description": "Log a new transaction" },
+    { "name": "Dashboard",   "url": "/?page=dashboard", "description": "View overview" },
+    { "name": "Insights",    "url": "/?page=insights", "description": "Spending analytics" }
+  ]
+}

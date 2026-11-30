@@ -1,0 +1,14 @@
+node_modules/
+.vercel/
+.env
+.env.local
+.env*.local
+*.log
+.DS_Store
+Thumbs.db
+dist/
+.next/
+dev.db
+__pycache__/
+.venv/
+.pytest_cache/
