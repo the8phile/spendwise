@@ -102,7 +102,7 @@ button,input,select,textarea{font-family:'Plus Jakarta Sans',sans-serif;transiti
 .sidebar{width:var(--sidebar-w);flex-shrink:0;background:var(--bg2);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow-y:auto}
 .logo-wrap{padding:22px 20px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:11px}
 .logo-mark{width:36px;height:36px;background:var(--accent);border-radius:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
-.logo-mark svg{width:18px;height:18px;fill:#ffffff}
+.logo-mark svg{width:18px;height:18px;fill:var(--accent-ink)}
 .logo-name{font-size:16px;font-weight:700;letter-spacing:-.4px}
 .logo-tagline{font-size:10px;color:var(--text3);margin-top:1px}
 .sidebar-nav{padding:14px 12px;flex:1}
@@ -797,7 +797,7 @@ button,input,select,textarea{font-family:'Plus Jakarta Sans',sans-serif;transiti
 [data-theme="light"] .ins-sub-btn{background:var(--bg3);border-color:var(--border);color:var(--text3)}
 [data-theme="light"] .ins-sub-btn.active{background:var(--bg4);color:var(--text1);border-color:var(--border2)}
 [data-theme="light"] .pl-mode-btn{background:var(--bg3);border-color:var(--border);color:var(--text2)}
-[data-theme="light"] .pl-mode-btn.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+[data-theme="light"] .pl-mode-btn.active{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 [data-theme="light"] .btn-sm{background:var(--bg3);border-color:var(--border);color:var(--text2)}
 [data-theme="light"] .story-nav-btn{background:var(--bg3);border-color:var(--border)}
 [data-theme="light"] .bud-inline{background:var(--bg3);border-color:var(--border);color:var(--text1)}
@@ -1289,7 +1289,7 @@ button,input,select,textarea{font-family:'Plus Jakarta Sans',sans-serif;transiti
     position:fixed;bottom:calc(38px + env(safe-area-inset-bottom,0px));
     left:50%;transform:translateX(-50%);
     width:60px;height:60px;border-radius:50%;
-    background:linear-gradient(135deg,#FFDD33 0%,#FFDD33 100%);color:#ffffff;
+    background:var(--accent);color:var(--accent-ink);
     border:3px solid var(--bg);font-size:28px;font-weight:600;cursor:pointer;z-index:901;
     box-shadow:0 6px 18px rgba(255,221,51,.55);display:flex;align-items:center;justify-content:center;
     transition:transform .15s,box-shadow .15s;
@@ -1406,7 +1406,7 @@ button,input,select,textarea{font-family:'Plus Jakarta Sans',sans-serif;transiti
 #auth-gate{position:fixed;inset:0;z-index:99997;background:#f4f5f9;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px 20px;font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,sans-serif;overflow-y:auto}
 .ag-card{background:#fff;border-radius:28px;padding:36px 28px 30px;width:100%;max-width:400px;box-shadow:0 4px 40px rgba(0,0,0,.10)}
 .ag-logo-wrap{display:flex;flex-direction:column;align-items:center;margin-bottom:24px}
-.ag-logo-icon{width:64px;height:64px;border-radius:20px;background:linear-gradient(135deg,#FFDD33,#FFDD33);display:flex;align-items:center;justify-content:center;font-size:30px;margin-bottom:12px;box-shadow:0 6px 20px rgba(255,221,51,.30)}
+.ag-logo-icon{width:64px;height:64px;border-radius:20px;background:var(--accent);display:flex;align-items:center;justify-content:center;font-size:30px;margin-bottom:12px;box-shadow:0 6px 20px rgba(255,221,51,.30)}
 .ag-app-name{font-size:22px;font-weight:800;color:#1a1a2e;letter-spacing:-.5px}
 .ag-app-tagline{font-size:12.5px;color:#9ca3af;margin-top:3px}
 .ag-tabs{display:flex;background:#f3f4f6;padding:4px;border-radius:14px;margin-bottom:22px}
@@ -1420,7 +1420,7 @@ button,input,select,textarea{font-family:'Plus Jakarta Sans',sans-serif;transiti
 .ag-pw-eye{position:absolute;right:13px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;font-size:16px;color:#c4c9d4;padding:4px}
 .ag-error{display:none;background:#fff5f5;border:1px solid #fecaca;border-radius:10px;padding:10px 14px;font-size:12.5px;color:#dc2626;margin-bottom:14px;font-weight:600}
 .ag-success{display:none;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:10px 14px;font-size:12.5px;color:#166534;margin-bottom:14px;font-weight:600}
-.ag-btn-primary{width:100%;padding:15px;background:linear-gradient(135deg,#FFDD33,#FFDD33);color:#fff;border:none;border-radius:14px;font-size:15px;font-weight:800;cursor:pointer;font-family:'Plus Jakarta Sans',sans-serif;box-shadow:0 4px 16px rgba(255,221,51,.35);margin-bottom:18px;transition:all .2s}
+.ag-btn-primary{width:100%;padding:15px;background:var(--accent);color:var(--accent-ink);border:none;border-radius:14px;font-size:15px;font-weight:800;cursor:pointer;font-family:'Plus Jakarta Sans',sans-serif;box-shadow:0 4px 16px rgba(255,221,51,.35);margin-bottom:18px;transition:all .2s}
 .ag-btn-primary:disabled{opacity:.6;cursor:not-allowed}
 .ag-divider{display:flex;align-items:center;gap:12px;margin-bottom:14px}
 .ag-divider hr{flex:1;border:none;border-top:1.5px solid #f0f0f0}
@@ -1488,7 +1488,7 @@ button,input,select,textarea{font-family:'Plus Jakarta Sans',sans-serif;transiti
 <!-- END AUTH GATE -->
 
 <!-- ═══ OFFLINE STATUS BAR ═══ -->
-<div id="offline-bar" style="display:none;position:fixed;top:0;left:0;right:0;z-index:99998;background:#FFDD33;color:#fff;text-align:center;padding:9px 16px;font-size:13px;font-weight:600;font-family:-apple-system,BlinkMacSystemFont,sans-serif;letter-spacing:.02em;transition:background .3s">
+<div id="offline-bar" style="display:none;position:fixed;top:0;left:0;right:0;z-index:99998;background:#FFDD33;color:var(--accent-ink);text-align:center;padding:9px 16px;font-size:13px;font-weight:600;font-family:-apple-system,BlinkMacSystemFont,sans-serif;letter-spacing:.02em;transition:background .3s">
   <span id="offline-bar-icon"><i class="ti ti-wifi-off" aria-hidden="true"></i></span>
   <span id="offline-bar-text">You're offline — SpendWise works fully. Changes sync when you reconnect.</span>
 </div>
@@ -2156,7 +2156,7 @@ function cloudRefreshViews() {
               </button>
               <button id="scan-receipt-btn" onclick="openReceiptScanner()"
                 style="display:flex;align-items:center;gap:7px;padding:9px 14px;
-                  background:linear-gradient(135deg,#FFDD33,#FFDD33);color:#fff;
+                  background:var(--accent);color:var(--accent-ink);
                   border:none;border-radius:12px;font-size:13px;font-weight:700;
                   cursor:pointer;font-family:'Plus Jakarta Sans',sans-serif;
                   box-shadow:0 3px 12px rgba(255,221,51,.35);transition:all .2s">
@@ -2378,7 +2378,7 @@ function cloudRefreshViews() {
       <!-- Footer buttons -->
       <div style="display:flex;gap:10px;padding-bottom:20px">
         <button onclick="qaEditorSave()"
-          style="flex:1;padding:13px;background:linear-gradient(135deg,#FFDD33,#FFDD33);color:#fff;border:none;border-radius:12px;font-size:14px;font-weight:800;cursor:pointer;font-family:'Plus Jakarta Sans',sans-serif">
+          style="flex:1;padding:13px;background:var(--accent);color:var(--accent-ink);border:none;border-radius:12px;font-size:14px;font-weight:800;cursor:pointer;font-family:'Plus Jakarta Sans',sans-serif">
           <i class="ti ti-check" aria-hidden="true"></i> Save Changes
         </button>
         <button onclick="qaEditorReset()"
@@ -2442,7 +2442,7 @@ function cloudRefreshViews() {
       <!-- Action buttons -->
       <div style="margin-top:18px;display:flex;gap:10px">
         <button id="receipt-scan-btn" onclick="scanReceipt()"
-          style="flex:1;padding:14px;background:linear-gradient(135deg,#FFDD33,#FFDD33);color:#fff;border:none;border-radius:13px;font-size:14px;font-weight:800;cursor:pointer;font-family:'Plus Jakarta Sans',sans-serif;display:none;transition:all .2s">
+          style="flex:1;padding:14px;background:var(--accent);color:var(--accent-ink);border:none;border-radius:13px;font-size:14px;font-weight:800;cursor:pointer;font-family:'Plus Jakarta Sans',sans-serif;display:none;transition:all .2s">
           <i class="ti ti-scan" aria-hidden="true"></i> Read Receipt
         </button>
         <button id="receipt-fill-btn" onclick="fillFormFromReceipt()"
@@ -2506,7 +2506,7 @@ function cloudRefreshViews() {
       <!-- Action buttons -->
       <div style="margin-top:18px;display:flex;gap:10px">
         <button id="momo-parse-btn" onclick="parseMomoSms()"
-          style="flex:1;padding:14px;background:linear-gradient(135deg,#FFDD33,#FFDD33);color:#fff;border:none;border-radius:13px;font-size:14px;font-weight:800;cursor:pointer;font-family:'Plus Jakarta Sans',sans-serif;transition:all .2s">
+          style="flex:1;padding:14px;background:var(--accent);color:var(--accent-ink);border:none;border-radius:13px;font-size:14px;font-weight:800;cursor:pointer;font-family:'Plus Jakarta Sans',sans-serif;transition:all .2s">
           <i class="ti ti-scan" aria-hidden="true"></i> Read Message
         </button>
         <button id="momo-fill-btn" onclick="fillFormFromMomo()"
@@ -5380,7 +5380,7 @@ function renderStory() {
       desc:`${new Date(topDay[0]).toLocaleDateString(`en`,{weekday:`long`,month:`long`,day:`numeric`})} was your most expensive day. ${mOut.filter(e=>e.date===topDay[0]).length} transactions totalling ${money(topDay[1])}.`,
     },
     bestDay ? {
-      color:'var(--accent)', icon:'💚', label:'Best saving day',
+      color:'var(--accent-text)', icon:'💚', label:'Best saving day',
       value:bestDay[0].slice(5)+' — '+money(bestDay[1]),
       desc:`${new Date(bestDay[0]).toLocaleDateString(`en`,{weekday:`long`,month:`long`,day:`numeric`})} was your most frugal day with only ${money(bestDay[1])} spent.`,
     } : null,
@@ -6015,7 +6015,7 @@ function renderNotifPanel() {
     critical: { bg: 'rgba(255,107,107,.15)',  color: 'var(--red)',    pill: 'background:var(--red-bg);color:var(--red);border:1px solid var(--red-bd)' },
     warning:  { bg: 'rgba(255,169,77,.15)',   color: 'var(--amber)',  pill: 'background:var(--amber-bg);color:var(--amber);border:1px solid var(--amber-bd)' },
     info:     { bg: 'rgba(116,185,255,.15)',  color: 'var(--blue)',   pill: 'background:var(--blue-bg);color:var(--blue);border:1px solid var(--blue-bd)' },
-    positive: { bg: 'rgba(255,221,51,.15)',    color: 'var(--accent)', pill: 'background:var(--accent-bg);color:var(--accent-text);border:1px solid var(--accent-bd)' },
+    positive: { bg: 'rgba(255,221,51,.15)',    color: 'var(--accent-text)', pill: 'background:var(--accent-bg);color:var(--accent-text);border:1px solid var(--accent-bd)' },
   };
 
   var sevLabel = { critical: '🔴 Critical', warning: '🟡 Warning', info: '🔵 Info', positive: '🟢 Positive' };
@@ -6044,7 +6044,7 @@ function renderNotifPanel() {
 //  THEME ENGINE — dark / light toggle
 // ═══════════════════════════════════════
 (function initTheme() {
-  // Respect saved pref, then OS pref
+  // Saved pref, else light
   var saved = localStorage.getItem('sw_theme');
   var theme = saved || 'light';
   applyTheme(theme, false);
@@ -6089,7 +6089,7 @@ function applyTheme(theme, animate) {
 }
 
 function toggleTheme() {
-  var current = document.documentElement.getAttribute('data-theme') || 'dark';
+  var current = document.documentElement.getAttribute('data-theme') || 'light';
   applyTheme(current === 'dark' ? 'light' : 'dark', true);
 }
 
@@ -6694,7 +6694,7 @@ function showMomoStatus(type, msg) {
   } else {
     el.style.background = 'rgba(255,221,51,.08)';
     el.style.border     = '1px solid rgba(255,221,51,.3)';
-    el.style.color      = 'var(--accent)';
+    el.style.color      = 'var(--accent-text)';
   }
 }
 
@@ -6840,7 +6840,7 @@ function showReceiptStatus(type, msg) {
   } else if (type === 'success') {
     el.style.background  = 'rgba(255,221,51,.08)';
     el.style.border      = '1px solid rgba(255,221,51,.3)';
-    el.style.color       = 'var(--accent)';
+    el.style.color       = 'var(--accent-text)';
   } else if (type === 'loading') {
     el.style.background  = 'rgba(116,185,255,.08)';
     el.style.border      = '1px solid rgba(116,185,255,.25)';
@@ -7130,7 +7130,7 @@ function onboardNext() {
 
   } else if (onboardStep === 3) {
     var themeChoice = document.querySelector('.ob-theme-btn.selected');
-    var chosenTheme = themeChoice ? themeChoice.dataset.theme : 'dark';
+    var chosenTheme = themeChoice ? themeChoice.dataset.theme : 'light';
     applyTheme(chosenTheme, false);
     finishOnboarding();
   }
