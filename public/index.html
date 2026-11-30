@@ -3189,6 +3189,14 @@ function catLabel(id) {
 
 const EMOJIS = ['🍽','☕','🛒','🍕','🍺','🚌','🚗','✈️','🛵','🏠','💡','📱','🎬','🎮','🎵','📚','🏋','💊','🛍','👗','💼','💵','💰','⚡','🔥','🌊','🏦','🎯','🎁','🐾','🌿','🍎','🧴','🔧','📦','🧾','🌍','❤️','🤝','🎓'];
 
+// ── User profile (name + currency) ──
+// Must stay above the storage-key helpers: the initial load reads accountEmail.
+var USER_PROFILE = (function() {
+  var saved = localStorage.getItem('sw_profile');
+  if (saved) { try { return JSON.parse(saved); } catch(e) {} }
+  return { name: '', currency: 'FCFA', setup: false };
+})();
+
 // ── Per-user scoped storage keys ─────────────────────────────────────────
 // Each account gets its OWN isolated localStorage bucket.
 // Guest = 'sw_user_guest', signed-in = 'sw_user_<hashed_email>'
@@ -3275,7 +3283,7 @@ function escHtml(str) {
 /** Reverse escHtml (entities → text). Used to show stored text in inputs and to normalise names from the server. */
 function unescHtml(s) { var ta = document.createElement('textarea'); ta.innerHTML = s || ''; return ta.value; }
 
-// ── money() — hoisted, uses USER_PROFILE set below ──
+// ── money() — hoisted, uses USER_PROFILE ──
 function money(n) {
   var abs = Math.abs(n);
   var profile = typeof USER_PROFILE !== 'undefined' ? USER_PROFILE : { currency: 'FCFA' };
@@ -6174,13 +6182,6 @@ function dismissSplash() {
   if (statusEl) statusEl.style.transition = 'opacity .18s ease';
 })();
 
-
-// ── User profile (name + currency) ──
-var USER_PROFILE = (function() {
-  var saved = localStorage.getItem('sw_profile');
-  if (saved) { try { return JSON.parse(saved); } catch(e) {} }
-  return { name: '', currency: 'FCFA', setup: false };
-})();
 
 function saveProfile() {
   localStorage.setItem('sw_profile', JSON.stringify(USER_PROFILE));
