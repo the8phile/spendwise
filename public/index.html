@@ -2018,7 +2018,7 @@ function cloudRefreshViews() {
   [updateGreeting, syncBadges, runDetector, invalidatePlanner, renderQuickAdd]
     .forEach(function(fn) { try { fn(); } catch (e) {} });
   var active = document.querySelector('.page.active');
-  var forms = ['p-edit-profile', 'p-security', 'p-chips-sale', 'p-chips-contact', 'p-chips-stock', 'p-chips-import'];
+  var forms = ['p-edit-profile', 'p-security', 'p-chips-sale', 'p-chips-contact', 'p-chips-stock', 'p-chips-import', 'p-money-settings'];
   if (active && forms.indexOf(active.id) >= 0) translateDom();   // don't wipe in-progress input
   else if (active) { try { nav(active.id.slice(2), null); } catch (e) {} }   // re-render + translate
 }
@@ -2077,7 +2077,8 @@ function cloudRefreshViews() {
     <a class="nav-item" onclick="nav('detector',this)"><div class="ni"><i class="ti ti-brain" aria-hidden="true"></i></div>Detector<span class="nav-badge" id="nb-alerts" style="background:var(--red)">0</span></a>
     <a class="nav-item" onclick="nav('planner',this)"><div class="ni"><i class="ti ti-map-2" aria-hidden="true"></i></div>Saving Plan</a>
     <a class="nav-item" onclick="nav('story',this)"><div class="ni"><i class="ti ti-book-2" aria-hidden="true"></i></div>Monthly Story</a>
-    <div class="nav-section">Business</div><a class="nav-item" onclick="nav('chips',this)"><div class="ni"><i class="ti ti-package" aria-hidden="true"></i></div>ChipsMe</a>
+    <div class="nav-section">Business</div><a class="nav-item" onclick="nav('money',this)"><div class="ni"><i class="ti ti-wallet" aria-hidden="true"></i></div>Overview</a>
+    <a class="nav-item" onclick="nav('chips',this)"><div class="ni"><i class="ti ti-package" aria-hidden="true"></i></div>ChipsMe</a>
     <div class="nav-section">Account</div><a class="nav-item" onclick="nav('profile',this)"><div class="ni"><i class="ti ti-user" aria-hidden="true"></i></div>Profile</a>
   </nav>
   <div class="sidebar-footer">
@@ -2169,6 +2170,7 @@ function cloudRefreshViews() {
         <button class="quick-btn" onclick="nav('add',null);openReceiptScanner()"><i class="ti ti-scan" aria-hidden="true"></i>Scan receipt</button>
         <button class="quick-btn" onclick="nav('add',null);openMomoParser()"><i class="ti ti-device-mobile-message" aria-hidden="true"></i>MoMo SMS</button>
       </div>
+      <div id="mn-home"></div>
       <div class="set-list"><button class="set-row" onclick="nav('chips',null)"><span class="set-ico ico-yellow"><i class="ti ti-package" aria-hidden="true"></i></span>ChipsMe<i class="ti ti-chevron-right" aria-hidden="true"></i></button></div>
       <div class="g21">
         <div class="card">
@@ -3055,6 +3057,8 @@ function cloudRefreshViews() {
     </div>
     <div class="group-title">Your money</div>
     <div class="set-list">
+      <button class="set-row" onclick="nav('money',null)"><span class="set-ico ico-green"><i class="ti ti-wallet" aria-hidden="true"></i></span>Overview<i class="ti ti-chevron-right" aria-hidden="true"></i></button>
+      <button class="set-row" onclick="nav('money-settings',null)"><span class="set-ico ico-blue"><i class="ti ti-settings" aria-hidden="true"></i></span>Money settings<i class="ti ti-chevron-right" aria-hidden="true"></i></button>
       <button class="set-row" onclick="nav('chips',null)"><span class="set-ico ico-yellow"><i class="ti ti-package" aria-hidden="true"></i></span>ChipsMe<i class="ti ti-chevron-right" aria-hidden="true"></i></button>
       <button class="set-row" onclick="nav('expenses',null)"><span class="set-ico ico-green"><i class="ti ti-arrows-exchange" aria-hidden="true"></i></span>Transactions<i class="ti ti-chevron-right" aria-hidden="true"></i></button>
       <button class="set-row" onclick="nav('categories',null)"><span class="set-ico ico-orange"><i class="ti ti-tag" aria-hidden="true"></i></span>Categories<i class="ti ti-chevron-right" aria-hidden="true"></i></button>
@@ -3136,6 +3140,10 @@ function cloudRefreshViews() {
   </div>
 </div>
 <!-- ══════════════════ CHIPSME ══════════════════ -->
+<div id="p-money" class="page"><div class="form-narrow" id="mn-overview"></div></div>
+<div id="p-venture" class="page"><div class="form-narrow" id="mn-venture"></div></div>
+<div id="p-savings" class="page"><div class="form-narrow" id="mn-savings"></div></div>
+<div id="p-money-settings" class="page"><div class="form-narrow" id="mn-settings"></div></div>
 <div id="p-chips" class="page"><div class="form-narrow" id="cm-home"></div></div>
 <div id="p-chips-sale" class="page"><div class="form-narrow" id="cm-sale"></div></div>
 <div id="p-chips-contacts" class="page"><div class="form-narrow" id="cm-contacts"></div></div>
@@ -3454,6 +3462,10 @@ const PINFO = {
   notifications:  {title:'Notifications',       sub:'Spending alerts and budget warnings'},
   security:       {title:'Security & Password', sub:'Keep your account safe'},
   language:       {title:'Language',            sub:'Choose the app language'},
+  money:            {title:'Overview',            sub:'All your money in one place'},
+  venture:          {title:'Second business',     sub:'Income, costs and capital'},
+  savings:          {title:'Savings',             sub:'Deposits and withdrawals'},
+  'money-settings': {title:'Money settings',      sub:'Names, targets and limits'},
   chips:            {title:'ChipsMe',             sub:'Sales, debts and stock'},
   'chips-sale':     {title:'New sale',            sub:'Record packets sold'},
   'chips-contacts': {title:'Customers & sellers', sub:'Who owes what'},
@@ -3470,7 +3482,7 @@ function nav(id, el) {
   document.getElementById('p-' + id).classList.add('active');
   if (el) el.classList.add('active');
   else {
-    const order = ['dashboard','expenses','add','categories','budgets','insights','detector','planner','story','chips','profile'];
+    const order = ['dashboard','expenses','add','categories','budgets','insights','detector','planner','story','money','chips','profile'];
     document.querySelectorAll('.nav-item')[order.indexOf(id)]?.classList.add('active');
   }
   document.getElementById('pt').textContent = t(PINFO[id].title);
@@ -3490,7 +3502,7 @@ function nav(id, el) {
   if (id==='notifications') renderNotifications();
   if (id==='security') renderSecurity();
   if (id==='language') renderLanguage();
-  if (id.indexOf('chips') === 0 && typeof cmRender === 'function') cmRender(id);
+  if ((id.indexOf('chips') === 0 || MN_PAGE_IDS.indexOf(id) >= 0) && typeof cmRender === 'function') cmRender(id);
   try { setMobTab(id); } catch (e) {}
   translateDom();
 }
@@ -3637,6 +3649,7 @@ function txCard(e, showDel=true) {
 //  DASHBOARD
 // ═══════════════════════════════════════
 function renderDashboard() {
+  if (typeof mnDashboard === 'function') mnDashboard();
   const now = new Date();
   const mk      = now.toISOString().slice(0,7);                                   // "YYYY-MM"
   const prevMk  = new Date(now.getFullYear(), now.getMonth()-1, 1)
@@ -4554,10 +4567,15 @@ function sumCatIn(exList, cat, dates) {
   return exList.filter(e=>s.has(e.date)&&e.type==='out'&&e.cat===cat).reduce((a,e)=>a+e.amount,0);
 }
 
+/* Alerts from other screens: ChipsMe low stock and the daily limit. */
+function extraAlerts() {
+  return [].concat(typeof cmAlerts === 'function' ? cmAlerts() : [], typeof mnAlerts === 'function' ? mnAlerts() : []);
+}
+
 /* ── Core analysis engine — returns array of alert objects ── */
 function analyzeSpending() {
   const out   = expenses.filter(e=>e.type==='out');
-  if (out.length < 2) return typeof cmAlerts === 'function' ? cmAlerts() : [];
+  if (out.length < 2) return extraAlerts();
   const alerts = [];
 
   const thisWeek  = dateRange(6, 0);
@@ -4760,7 +4778,7 @@ function analyzeSpending() {
     });
   }
 
-  if (typeof cmAlerts === 'function') alerts.push.apply(alerts, cmAlerts());   // ChipsMe low stock
+  alerts.push.apply(alerts, extraAlerts());
 
   return alerts;
 }
@@ -4768,7 +4786,8 @@ function analyzeSpending() {
 /* ── Compute health score 0–100 ── */
 function computeScore(alerts) {
   let score = 100;
-  alerts.filter(a => a.type !== 'chips-stock').forEach(a => {   // business stock isn't personal spending
+  // Business stock isn't personal spending; the daily limit is a reminder, not part of the score.
+  alerts.filter(a => a.type !== 'chips-stock' && a.type !== 'daily-limit').forEach(a => {
     if (a.sev==='critical') score -= 18;
     else if (a.sev==='warning') score -= 8;
     else if (a.sev==='info') score -= 2;
@@ -6462,6 +6481,7 @@ function saveEditProfile() {
 }
 
 var PROFILE_PAGES = ['profile', 'edit-profile', 'security', 'language', 'categories', 'budgets', 'planner', 'story', 'detector',
+  'money', 'venture', 'savings', 'money-settings',
   'chips', 'chips-sale', 'chips-contacts', 'chips-contact', 'chips-stock', 'chips-history', 'chips-import'];
 
 document.getElementById('f-date').value = today();
@@ -6596,6 +6616,7 @@ function agBootApp(){
   try{renderQuickAdd();}catch(e){}
   try{nav('dashboard',null);}catch(e){}
   try{setMobTab('dashboard');}catch(e){}
+  try{cmSync();}catch(e){}   // business records feed the dashboard's net worth
   updateAuthUI(cloudSignedIn() ? { email: USER_PROFILE.accountEmail } : null);
   translateDom();
 }

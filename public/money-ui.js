@@ -1,0 +1,163 @@
+/* Money overview screens. Records live in cmStore, separated by entity; totals
+ * come from MN and CM. Settings come from mnSettings() (a synced preference). */
+var MN_PAGE_IDS = ['money', 'venture', 'savings', 'money-settings'];
+var MN_LABEL = { opening_cash: 'Opening cash', income: 'Income', expense: 'Cost', capital_repay: 'Capital repayment',
+  deposit: 'Deposit', withdraw: 'Withdrawal' };
+
+// ── Helpers ──
+function mnRows() { return cmStore.rows('entries'); }
+/* The owner's own name is never translated; the generic default is. */
+function mnName(which) {
+  var key = which + '_name', name = mnSettings()[key];
+  return name === MONEY_DEFAULTS[key] ? t(name) : '<span translate="no">' + name + '</span>';
+}
+function mnTotals() {
+  var d = cmData(), rows = mnRows();
+  var out = { chips: CM.capital(d.products, d.entries), venture: MN.ventureCash(rows), savings: MN.savings(rows),
+              personal: MN.personal(rows, expenses), owed: CM.totalOwed(d.entries) };
+  out.net = CM.round(out.chips + out.venture + out.savings + out.personal);
+  return out;
+}
+function mnBar(percent, danger) {
+  return '<div style="height:10px;border-radius:999px;background:var(--bg4);overflow:hidden"><div style="height:100%;width:' + Math.min(percent, 100) + '%;background:' + (danger ? 'var(--red)' : 'var(--green)') + '"></div></div>';
+}
+function mnMeter(label, value, percent, danger, note) {
+  return '<div class="card" style="margin-bottom:14px"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-bottom:8px"><b>' + label + '</b><span>' + value + '</span></div>'
+    + mnBar(percent, danger) + (note ? '<div style="color:var(--red);margin-top:8px">' + note + '</div>' : '') + '</div>';
+}
+function mnTodayCard() {
+  var limit = mnSettings().daily_limit, spent = MN.todaySpend(expenses, today()), state = MN.limitState(spent, limit);
+  if (state === 'off') return '';
+  var note = state === 'over' ? t("You are over today's limit.") : state === 'warn' ? t("You are close to today's limit.") : '';
+  return mnMeter(t('Spent today'), money(spent) + ' / ' + money(limit), spent / limit * 100, state !== 'ok', note);
+}
+function mnRecoveryCard() {
+  var target = mnSettings().capital_target;
+  if (!(target > 0)) return '';
+  var r = MN.recovery(mnRows(), target);
+  return mnMeter(t('Startup capital recovered'), money(r.recovered) + ' / ' + money(target) + ' (' + r.percent + '%)', r.percent);
+}
+function mnItem(label, value, action) {
+  return '<button class="set-row" onclick="' + action + '">' + label + '<span class="set-val">' + cmMoneyText(value) + '</span><i class="ti ti-chevron-right" aria-hidden="true"></i></button>';
+}
+function mnLine(label, value) { return '<div class="set-row">' + label + '<span class="set-val">' + value + '</span></div>'; }
+function mnList(entity) {
+  var rows = MN.of(mnRows(), entity).sort(function (a, b) { return b.date.localeCompare(a.date) || b.offline_id.localeCompare(a.offline_id); });
+  if (!rows.length) return '<div class="card">' + t('No records yet.') + '</div>';
+  var more = rows.length - 200;   // ponytail: newest 200 only; add paging if needed
+  return '<div class="set-list">' + rows.slice(0, 200).map(function (e) {
+    return '<div class="notif-row"><div style="flex:1;min-width:0"><div class="nr-title">' + t(MN_LABEL[e.entry_type] || e.entry_type) + '</div><div class="nr-desc">' + (e.date ? escHtml(e.date) : t('Undated')) + '</div></div><div style="text-align:right">' + money(e.amount)
+      + '<br><button class="text-link" onclick="cmDelete(\'' + escHtml(e.offline_id) + '\')">' + t('Delete') + '</button></div></div>';
+  }).join('') + (more > 0 ? '<div class="notif-row nr-desc">' + t('{n} older records not shown', { n: more }) + '</div>' : '') + '</div>';
+}
+
+// ── Actions ──
+/* ponytail: native prompt for the one-number actions, as in ChipsMe. */
+function mnRecord(entity, type) {
+  var raw = prompt(t('Amount in FCFA'));
+  if (raw === null) return;
+  var n = CM.parseMoney(raw);
+  if (!(n >= 0) || (n === 0 && type !== 'opening_cash')) { toast(t('Enter a valid amount.'), '⚠️'); return; }
+  if (type === 'opening_cash') {
+    // "Set cash" means the total now; store the difference. Check before removing anything.
+    var rest = MN.ventureCash(mnRows().filter(function (e) { return e.entry_type !== 'opening_cash'; }));
+    if (n - rest < 0) { toast(t('Record a cost for missing cash instead.'), '⚠️'); return; }
+    n = CM.round(n - rest);
+    var old = MN.of(mnRows(), entity).filter(function (e) { return e.entry_type === type; }).map(function (e) { return e.offline_id; });
+    if (old.length) cmStore.remove('entries', old);
+  }
+  var overdrawn = type === 'withdraw' && n > MN.savings(mnRows());
+  cmSaveEntry({ entity: entity, entry_type: type, amount: n });
+  if (overdrawn) toast(t('This is more than your recorded savings.'), '⚠️'); else toast(t('Saved'));
+  cmRefresh();
+}
+/* A starting balance may be negative: stored as amount (positive part) and paid (negative part). */
+function mnSetBalance() {
+  var raw = prompt(t('How much personal money do you have now? Start with - if it is negative.'));
+  if (raw === null) return;
+  var negative = /^\s*[-−]/.test(raw), n = CM.parseMoney(raw.replace(/^\s*[-−]/, ''));
+  if (!(n >= 0)) { toast(t('Enter a valid amount.'), '⚠️'); return; }
+  var old = MN.of(mnRows(), 'personal').map(function (e) { return e.offline_id; });
+  if (old.length) cmStore.remove('entries', old);
+  cmSaveEntry({ entity: 'personal', entry_type: 'opening_balance', amount: negative ? 0 : n, paid: negative ? n : 0 });
+  toast(t('Saved')); cmRefresh();
+}
+function mnSaveForm() {
+  var target = cmVal('mn-target') ? CM.parseMoney(cmVal('mn-target')) : 0, limit = cmVal('mn-limit') ? CM.parseMoney(cmVal('mn-limit')) : 0;
+  if (!(target >= 0) || !(limit >= 0)) return cmError(t('Enter a valid amount.'));
+  mnSaveSettings({ venture_name: escHtml(cmVal('mn-vname')) || MONEY_DEFAULTS.venture_name,
+    savings_name: escHtml(cmVal('mn-sname')) || MONEY_DEFAULTS.savings_name, capital_target: target, daily_limit: limit });
+  if (typeof runDetector === 'function') runDetector();
+  toast(t('Saved')); nav('money', null);
+}
+
+// ── Screens ──
+CM_PAGES.money = function () {
+  var x = mnTotals(), d = cmData(), month = today().slice(0, 7);
+  var lossMonth = CM.profit(d.entries, month + '-01', month + '-31').losses;
+  var lossAll = CM.profit(d.entries, '', '9999-99-99').losses;
+  document.getElementById('mn-overview').innerHTML = cmHead(t('Overview'), 'dashboard')
+    + (cloudSignedIn() && cmStore.unsynced() ? '<div class="card" style="margin-bottom:12px">' + t('{n} changes are not synced yet.', { n: cmStore.unsynced() }) + '</div>' : '')
+    + '<div class="summary-strip">' + cmCard(t('Net worth'), cmMoneyText(x.net), 's-card-balance') + '</div>'
+    + mnTodayCard()
+    + '<div class="set-list">' + mnItem('ChipsMe', x.chips, "nav('chips',null)")
+    + mnItem(mnName('venture'), x.venture, "nav('venture',null)")
+    + mnItem(mnName('savings'), x.savings, "nav('savings',null)")
+    + mnItem(t('Personal money'), x.personal, "nav('money-settings',null)") + '</div>'
+    + '<div class="set-list">' + mnLine(t('Money owed to you'), cmMoneyText(x.owed))
+    + mnLine(t('Losses this month'), money(lossMonth)) + mnLine(t('Losses all time'), money(lossAll)) + '</div>'
+    + mnRecoveryCard()
+    + '<div class="set-list">' + cmRow('ti-settings', t('Money settings'), "nav('money-settings',null)") + '</div>';
+};
+CM_PAGES.venture = function () {
+  var rows = mnRows(), m = MN.ventureMonth(rows, today().slice(0, 7));
+  document.getElementById('pt').innerHTML = mnName('venture');
+  document.getElementById('mn-venture').innerHTML = cmHead(mnName('venture'), 'money')
+    + '<div class="summary-strip">' + cmCard(t('Cash'), cmMoneyText(MN.ventureCash(rows)), 's-card-balance') + '</div>'
+    + '<div class="set-list">' + mnLine(t('Income this month'), money(m.income)) + mnLine(t('Costs this month'), money(m.costs)) + '</div>'
+    + mnRecoveryCard()
+    + '<div class="quick-row">' + cmQuick('ti-plus', t('Income'), "mnRecord('venture','income')", true)
+    + cmQuick('ti-receipt', t('Cost'), "mnRecord('venture','expense')")
+    + cmQuick('ti-arrow-back-up', t('Repay capital'), "mnRecord('venture','capital_repay')")
+    + cmQuick('ti-wallet', t('Set cash'), "mnRecord('venture','opening_cash')") + '</div>' + mnList('venture');
+};
+CM_PAGES.savings = function () {
+  document.getElementById('pt').innerHTML = mnName('savings');
+  document.getElementById('mn-savings').innerHTML = cmHead(mnName('savings'), 'money')
+    + '<div class="summary-strip">' + cmCard(t('Total saved'), cmMoneyText(MN.savings(mnRows())), 's-card-income') + '</div>'
+    + '<div class="quick-row">' + cmQuick('ti-plus', t('Deposit'), "mnRecord('savings','deposit')", true)
+    + cmQuick('ti-minus', t('Withdraw'), "mnRecord('savings','withdraw')") + '</div>' + mnList('savings');
+};
+CM_PAGES['money-settings'] = function () {
+  var s = mnSettings();
+  function field(id, label, isMoney) {
+    return '<label class="f-label" for="' + id + '">' + label + '</label><input class="f-input" id="' + id + '" type="text" autocomplete="off"' + (isMoney ? ' inputmode="decimal"' : ' maxlength="60"') + '>';
+  }
+  document.getElementById('mn-settings').innerHTML = cmHead(t('Money settings'), 'money') + '<div class="card cm-form" style="margin-bottom:14px">'
+    + field('mn-vname', t('Name of your second business')) + field('mn-sname', t('Name of your savings account'))
+    + field('mn-target', t('Startup capital to recover'), true) + field('mn-limit', t('Daily spending limit (0 to turn off)'), true)
+    + '<div class="ag-error"></div><button class="btn-primary" style="width:100%" onclick="mnSaveForm()">' + t('Save changes') + '</button></div>'
+    + '<div class="card cm-form"><div>' + t('Personal money now') + ': <b>' + cmMoneyText(MN.personal(mnRows(), expenses)) + '</b></div>'
+    + '<button class="btn-ghost" onclick="mnSetBalance()">' + t('Set starting balance') + '</button></div>';
+  function typed(key) { return s[key] === MONEY_DEFAULTS[key] ? '' : unescHtml(s[key]); }
+  document.getElementById('mn-vname').value = typed('venture_name');
+  document.getElementById('mn-sname').value = typed('savings_name');
+  document.getElementById('mn-target').value = s.capital_target || '';
+  document.getElementById('mn-limit').value = s.daily_limit;
+};
+
+// ── Dashboard card and alerts ──
+function mnDashboard() {
+  var box = document.getElementById('mn-home');
+  if (!box) return;
+  box.innerHTML = '<div class="set-list">' + mnItem(t('Net worth'), mnTotals().net, "nav('money',null)") + '</div>' + mnTodayCard();
+  translateDom(box);
+}
+/* Used by analyzeSpending(): the daily limit appears on the Notifications page. */
+function mnAlerts() {
+  var limit = mnSettings().daily_limit, spent = MN.todaySpend(expenses, today()), state = MN.limitState(spent, limit);
+  if (state !== 'warn' && state !== 'over') return [];
+  return [{ type: 'daily-limit', sev: state === 'over' ? 'critical' : 'warning', icon: '⏱️', cat: null,
+    title: state === 'over' ? t('Daily limit passed') : t('Close to your daily limit'),
+    desc: t('Spent today: {spent} of {limit}', { spent: money(spent), limit: money(limit) }), delta: '', since: '', tags: [] }];
+}

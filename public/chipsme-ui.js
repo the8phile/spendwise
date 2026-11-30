@@ -56,7 +56,8 @@ function cmSync() {
     if (ok && typeof runDetector === 'function') runDetector();
     var a = document.querySelector('.page.active');
     if (a && a.id === 'p-chips-history') cmHistoryList();   // keeps the search box focused
-    else if (a && ['p-chips', 'p-chips-contacts'].indexOf(a.id) >= 0) { CM_PAGES[a.id.slice(2)](); translateDom(a); }
+    else if (a && ['p-chips', 'p-chips-contacts', 'p-money', 'p-venture', 'p-savings'].indexOf(a.id) >= 0) { CM_PAGES[a.id.slice(2)](); translateDom(a); }
+    else if (a && a.id === 'p-dashboard' && typeof mnDashboard === 'function') mnDashboard();
     return ok;
   });
 }
