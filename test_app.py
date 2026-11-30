@@ -308,7 +308,7 @@ def test_chips_validation(token, path, row):
 # ── Money overview ───────────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("entity,entry_type", [
-    ("venture", "income"), ("venture", "capital_repay"), ("venture", "opening_cash"), ("venture", "expense"),
+    ("venture", "income"), ("venture", "capital_repay"), ("venture", "venture_cash"), ("venture", "cost"),
     ("savings", "deposit"), ("savings", "withdraw"), ("personal", "opening_balance"),
 ])
 def test_money_entity_type_pairs_accepted(token, entity, entry_type):
@@ -318,11 +318,17 @@ def test_money_entity_type_pairs_accepted(token, entity, entry_type):
 
 
 @pytest.mark.parametrize("entity,entry_type", [
-    ("venture", "sale"), ("savings", "income"), ("personal", "deposit"), ("chipsme", "income"), ("bank", "income"),
+    ("venture", "sale"), ("venture", "opening_cash"), ("venture", "expense"), ("savings", "income"), ("personal", "deposit"), ("chipsme", "income"), ("bank", "income"),
 ])
 def test_money_entity_type_pairs_rejected(token, entity, entry_type):
     row = {"offline_id": "m1", "entity": entity, "entry_type": entry_type, "amount": 5}
     assert client.put("/api/ledger", headers=auth(token), json=[row]).status_code == 422
+
+
+def test_other_pockets_never_reuse_chipsme_types():
+    # A cached older app ignores entity, so a shared type would be counted as ChipsMe's.
+    others = set().union(*(v for k, v in srv.ENTRY_TYPES.items() if k != "chipsme"))
+    assert not others & srv.ENTRY_TYPES["chipsme"]
 
 
 def test_money_pref_allowed(token):

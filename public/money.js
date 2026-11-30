@@ -16,12 +16,12 @@ var MN = (function () {
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   }
   function ventureCash(entries) {
-    var v = of(entries, 'venture'), open = newest(v, 'opening_cash');
-    return CM.round((open ? open.amount : 0) + total(v, 'income') - total(v, 'expense') - total(v, 'capital_repay'));
+    var v = of(entries, 'venture'), open = newest(v, 'venture_cash');
+    return CM.round((open ? open.amount : 0) + total(v, 'income') - total(v, 'cost') - total(v, 'capital_repay'));
   }
   function ventureMonth(entries, month) {
     var v = of(entries, 'venture').filter(function (e) { return String(e.date).indexOf(month) === 0; });
-    return { income: total(v, 'income'), costs: total(v, 'expense') };
+    return { income: total(v, 'income'), costs: total(v, 'cost') };
   }
   function recovery(entries, target) {
     var got = total(of(entries, 'venture'), 'capital_repay');

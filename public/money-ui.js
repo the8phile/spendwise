@@ -1,7 +1,7 @@
 /* Money overview screens. Records live in cmStore, separated by entity; totals
  * come from MN and CM. Settings come from mnSettings() (a synced preference). */
 var MN_PAGE_IDS = ['money', 'venture', 'savings', 'money-settings'];
-var MN_LABEL = { opening_cash: 'Opening cash', income: 'Income', expense: 'Cost', capital_repay: 'Capital repayment',
+var MN_LABEL = { venture_cash: 'Opening cash', income: 'Income', cost: 'Cost', capital_repay: 'Capital repayment',
   deposit: 'Deposit', withdraw: 'Withdrawal' };
 
 // ── Helpers ──
@@ -57,10 +57,10 @@ function mnRecord(entity, type) {
   var raw = prompt(t('Amount in FCFA'));
   if (raw === null) return;
   var n = CM.parseMoney(raw);
-  if (!(n >= 0) || (n === 0 && type !== 'opening_cash')) { toast(t('Enter a valid amount.'), '⚠️'); return; }
-  if (type === 'opening_cash') {
+  if (!(n >= 0) || (n === 0 && type !== 'venture_cash')) { toast(t('Enter a valid amount.'), '⚠️'); return; }
+  if (type === 'venture_cash') {
     // "Set cash" means the total now; store the difference. Check before removing anything.
-    var rest = MN.ventureCash(mnRows().filter(function (e) { return e.entry_type !== 'opening_cash'; }));
+    var rest = MN.ventureCash(mnRows().filter(function (e) { return e.entry_type !== 'venture_cash'; }));
     if (n - rest < 0) { toast(t('Record a cost for missing cash instead.'), '⚠️'); return; }
     n = CM.round(n - rest);
     var old = MN.of(mnRows(), entity).filter(function (e) { return e.entry_type === type; }).map(function (e) { return e.offline_id; });
@@ -117,9 +117,9 @@ CM_PAGES.venture = function () {
     + '<div class="set-list">' + mnLine(t('Income this month'), money(m.income)) + mnLine(t('Costs this month'), money(m.costs)) + '</div>'
     + mnRecoveryCard()
     + '<div class="quick-row">' + cmQuick('ti-plus', t('Income'), "mnRecord('venture','income')", true)
-    + cmQuick('ti-receipt', t('Cost'), "mnRecord('venture','expense')")
+    + cmQuick('ti-receipt', t('Cost'), "mnRecord('venture','cost')")
     + cmQuick('ti-arrow-back-up', t('Repay capital'), "mnRecord('venture','capital_repay')")
-    + cmQuick('ti-wallet', t('Set cash'), "mnRecord('venture','opening_cash')") + '</div>' + mnList('venture');
+    + cmQuick('ti-wallet', t('Set cash'), "mnRecord('venture','venture_cash')") + '</div>' + mnList('venture');
 };
 CM_PAGES.savings = function () {
   document.getElementById('pt').innerHTML = mnName('savings');

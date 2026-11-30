@@ -41,18 +41,20 @@ without an entity are ChipsMe).
 | entity | entry types |
 |---|---|
 | `chipsme` | as in stage 1 |
-| `venture` | `opening_cash`, `income`, `expense`, `capital_repay` |
+| `venture` | `venture_cash`, `income`, `cost`, `capital_repay` |
 | `savings` | `deposit`, `withdraw` |
 | `personal` | `opening_balance` |
 
-The server rejects a type that does not belong to its entity.
+The server rejects a type that does not belong to its entity. No other entity
+reuses a ChipsMe type: a cached older app ignores `entity`, and would count such a
+record as ChipsMe's, or delete it when ChipsMe cash is set.
 
 `opening_balance` stores a signed figure as `amount` (positive part) and `paid`
 (negative part): value = amount − paid.
 
 ## Calculations
 
-- Second business cash = newest opening_cash + income − expense − capital_repay.
+- Second business cash = newest venture_cash + income − cost − capital_repay.
   "Set cash" stores the difference from the other records, as in stage 1; if the
   typed figure is lower, the app asks for a cost to be recorded.
 - Capital recovered = Σ capital_repay, shown against `capital_target`, capped at
@@ -110,9 +112,9 @@ later, with the "not synced yet" notice.
 
 ## Known limit
 
-A phone still running the cached stage 1 app could count new records in ChipsMe
-totals until it reloads. The service worker version is raised so one reload fixes
-it.
+A phone still running the cached stage 1 app lists the new records in ChipsMe
+History until it reloads, without counting them in ChipsMe totals. The service
+worker version is raised so one reload fixes it.
 
 ## Testing
 

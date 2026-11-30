@@ -387,10 +387,12 @@ class ContactIn(BaseModel):
     quarter: str = Field("", max_length=1000)
 
 
+# Other pockets never reuse a ChipsMe type: an older cached app ignores `entity`
+# and would count such a record (or delete it) as ChipsMe's.
 ENTRY_TYPES = {
     "chipsme": {"sale", "payment", "restock", "loss", "expense", "capital_in",
                 "opening_stock", "opening_cash", "opening_debt"},
-    "venture": {"opening_cash", "income", "expense", "capital_repay"},
+    "venture": {"venture_cash", "income", "cost", "capital_repay"},
     "savings": {"deposit", "withdraw"},
     "personal": {"opening_balance"},
 }

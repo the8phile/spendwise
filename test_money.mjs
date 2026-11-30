@@ -14,9 +14,9 @@ const e = (entity, entry_type, o = {}) => ({ offline_id: id(T), entity, entry_ty
   product_key: '', contact_id: '', unit_profit: 0, date: '2026-11-10', import_id: '', ...o });
 
 const rows = [
-  e('venture', 'opening_cash', { offline_id: id(T), amount: 1000 }),
-  e('venture', 'opening_cash', { offline_id: id(T + 5), amount: 2000 }),
-  e('venture', 'income', { amount: 500 }), e('venture', 'expense', { amount: 100 }),
+  e('venture', 'venture_cash', { offline_id: id(T), amount: 1000 }),
+  e('venture', 'venture_cash', { offline_id: id(T + 5), amount: 2000 }),
+  e('venture', 'income', { amount: 500 }), e('venture', 'cost', { amount: 100 }),
   e('venture', 'capital_repay', { amount: 300 }),
   e('savings', 'deposit', { amount: 400 }), e('savings', 'withdraw', { amount: 50 }),
   e('chipsme', 'capital_in', { amount: 70 }), e('chipsme', 'opening_cash', { amount: 9 }),
@@ -35,6 +35,17 @@ test('ChipsMe totals ignore other pockets', () => {
   assert.equal(CM.cash(rows), 9 + 70 - 2);
   assert.equal(CM.totalOwed(rows), 0);
   assert.equal(CM.profit(rows, '', '9999-99-99').losses, 0);
+});
+// The stage 1 app, still cached on a device, does not know about entity.
+test('an app that ignores entity still counts only ChipsMe records', () => {
+  const all = rows.concat(e('personal', 'opening_balance', { amount: 8 }));
+  const blind = all.map(({ entity, ...r }) => r);
+  const ours = all.filter((r) => r.entity === 'chipsme');
+  assert.equal(CM.cash(blind), CM.cash(ours));
+  assert.equal(CM.totalOwed(blind), CM.totalOwed(ours));
+  assert.deepEqual(plain(CM.profit(blind, '', '9999')), plain(CM.profit(ours, '', '9999')));
+  const openings = blind.filter((r) => r.entry_type === 'opening_cash');
+  assert.equal(openings.length, 1);   // 'Set cash on hand' there deletes only its own record
 });
 test('personal without a starting balance counts everything', () => {
   const tx = [{ id: T - 10, date: '2026-11-09', type: 'in', amount: 1000 }, { id: T, date: '2026-11-10', type: 'out', amount: 200 }];
