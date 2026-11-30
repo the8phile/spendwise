@@ -85,16 +85,43 @@ def test_login_and_logout():
 @pytest.mark.parametrize("method,path", [
     ("get", "/api/expenses"), ("put", "/api/expenses"), ("delete", "/api/expenses/1"),
     ("get", "/api/prefs"), ("put", "/api/prefs/profile"), ("post", "/api/receipt"),
-    ("post", "/api/auth/logout"),
+    ("post", "/api/auth/logout"), ("post", "/api/auth/password"),
 ])
 @pytest.mark.parametrize("headers", [{}, {"Authorization": "Bearer nope"}, {"Authorization": "Basic x"}])
 def test_protected_routes_reject_missing_or_bad_tokens(method, path, headers):
     assert client.request(method, path, headers=headers, json=[]).status_code == 401
 
 
+# ── Password change ──────────────────────────────────────────────────────────
+
+def test_change_password_flow():
+    email = new_email()
+    tok_a = signup(email=email, password="secret1").json()["token"]
+    tok_b = client.post("/api/auth/login", json={"email": email, "password": "secret1"}).json()["token"]
+
+    wrong = client.post("/api/auth/password", headers=auth(tok_a),
+                        json={"current_password": "nope!!", "new_password": "newpass1"})
+    assert wrong.status_code == 403
+    assert client.get("/api/expenses", headers=auth(tok_a)).status_code == 200  # still signed in
+
+    ok = client.post("/api/auth/password", headers=auth(tok_a),
+                     json={"current_password": "secret1", "new_password": "newpass1"})
+    assert ok.status_code == 204
+    assert client.get("/api/expenses", headers=auth(tok_a)).status_code == 200  # this device kept
+    assert client.get("/api/expenses", headers=auth(tok_b)).status_code == 401  # other device out
+    assert client.post("/api/auth/login", json={"email": email, "password": "secret1"}).status_code == 401
+    assert client.post("/api/auth/login", json={"email": email, "password": "newpass1"}).status_code == 200
+
+
+def test_change_password_validation(token):
+    short = client.post("/api/auth/password", headers=auth(token),
+                        json={"current_password": "secret1", "new_password": "12345"})
+    assert short.status_code == 422
+
+
 # ── Expenses ─────────────────────────────────────────────────────────────────
 
-EXP = {"offline_id": 1732950000000, "name": "Taxi", "amount": 2500, "date": "2026-11-29",
+EXP ={"offline_id": 1732950000000, "name": "Taxi", "amount": 2500, "date": "2026-11-29",
        "cat": "transport", "type": "out", "recur": False, "freq": "", "note": "", "method": "momo"}
 
 

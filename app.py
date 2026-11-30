@@ -204,6 +204,35 @@ def logout(user: User):
     return Response(status_code=204)
 
 
+class PasswordChangeIn(BaseModel):
+    current_password: str = Field(max_length=256)
+    new_password: str = Field(min_length=6, max_length=256)
+
+
+@app.post("/api/auth/password", status_code=204)
+def change_password(body: PasswordChangeIn, user: User):
+    with engine.connect() as conn:
+        row = conn.execute(
+            text("SELECT pw_salt, pw_hash FROM users WHERE id = :u"), {"u": user["id"]}
+        ).mappings().one()
+    candidate = hash_password(body.current_password, row["pw_salt"])
+    if not hmac.compare_digest(candidate, row["pw_hash"]):
+        # 403, not 401: the app treats 401 as "session gone" and would log the user out.
+        raise HTTPException(403, "Current password is wrong")
+    salt = secrets.token_hex(16)
+    with engine.begin() as conn:
+        conn.execute(
+            text("UPDATE users SET pw_salt = :s, pw_hash = :h WHERE id = :u"),
+            {"s": salt, "h": hash_password(body.new_password, salt), "u": user["id"]},
+        )
+        # Sign out every other device; keep the session making this request.
+        conn.execute(
+            text("DELETE FROM sessions WHERE user_id = :u AND token_hash <> :h"),
+            {"u": user["id"], "h": user["token_hash"]},
+        )
+    return Response(status_code=204)
+
+
 # ── Expenses ─────────────────────────────────────────────────────────────────
 
 class ExpenseIn(BaseModel):
