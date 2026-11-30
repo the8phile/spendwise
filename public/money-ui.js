@@ -41,6 +41,9 @@ function mnItem(label, value, action) {
   return '<button class="set-row" onclick="' + action + '">' + label + '<span class="set-val">' + cmMoneyText(value) + '</span><i class="ti ti-chevron-right" aria-hidden="true"></i></button>';
 }
 function mnLine(label, value) { return '<div class="set-row">' + label + '<span class="set-val">' + value + '</span></div>'; }
+function mnUnsynced() {
+  return cloudSignedIn() && cmStore.unsynced() ? '<div class="card" style="margin-bottom:12px">' + t('{n} changes are not synced yet.', { n: cmStore.unsynced() }) + '</div>' : '';
+}
 function mnList(entity) {
   var rows = MN.of(mnRows(), entity).sort(function (a, b) { return b.date.localeCompare(a.date) || b.offline_id.localeCompare(a.offline_id); });
   if (!rows.length) return '<div class="card">' + t('No records yet.') + '</div>';
@@ -80,7 +83,9 @@ function mnSetBalance() {
   var old = MN.of(mnRows(), 'personal').map(function (e) { return e.offline_id; });
   if (old.length) cmStore.remove('entries', old);
   cmSaveEntry({ entity: 'personal', entry_type: 'opening_balance', amount: negative ? 0 : n, paid: negative ? n : 0 });
-  toast(t('Saved')); cmRefresh();
+  toast(t('Saved'));
+  // Only the figure: redrawing the form would drop settings not saved yet.
+  document.getElementById('mn-now').textContent = cmMoneyText(MN.personal(mnRows(), expenses));
 }
 function mnSaveForm() {
   var target = cmVal('mn-target') ? CM.parseMoney(cmVal('mn-target')) : 0, limit = cmVal('mn-limit') ? CM.parseMoney(cmVal('mn-limit')) : 0;
@@ -97,7 +102,7 @@ CM_PAGES.money = function () {
   var lossMonth = CM.profit(d.entries, month + '-01', month + '-31').losses;
   var lossAll = CM.profit(d.entries, '', '9999-99-99').losses;
   document.getElementById('mn-overview').innerHTML = cmHead(t('Overview'), 'dashboard')
-    + (cloudSignedIn() && cmStore.unsynced() ? '<div class="card" style="margin-bottom:12px">' + t('{n} changes are not synced yet.', { n: cmStore.unsynced() }) + '</div>' : '')
+    + mnUnsynced()
     + '<div class="summary-strip">' + cmCard(t('Net worth'), cmMoneyText(x.net), 's-card-balance') + '</div>'
     + mnTodayCard()
     + '<div class="set-list">' + mnItem('ChipsMe', x.chips, "nav('chips',null)")
@@ -112,7 +117,7 @@ CM_PAGES.money = function () {
 CM_PAGES.venture = function () {
   var rows = mnRows(), m = MN.ventureMonth(rows, today().slice(0, 7));
   document.getElementById('pt').innerHTML = mnName('venture');
-  document.getElementById('mn-venture').innerHTML = cmHead(mnName('venture'), 'money')
+  document.getElementById('mn-venture').innerHTML = cmHead(mnName('venture'), 'money') + mnUnsynced()
     + '<div class="summary-strip">' + cmCard(t('Cash'), cmMoneyText(MN.ventureCash(rows)), 's-card-balance') + '</div>'
     + '<div class="set-list">' + mnLine(t('Income this month'), money(m.income)) + mnLine(t('Costs this month'), money(m.costs)) + '</div>'
     + mnRecoveryCard()
@@ -123,7 +128,7 @@ CM_PAGES.venture = function () {
 };
 CM_PAGES.savings = function () {
   document.getElementById('pt').innerHTML = mnName('savings');
-  document.getElementById('mn-savings').innerHTML = cmHead(mnName('savings'), 'money')
+  document.getElementById('mn-savings').innerHTML = cmHead(mnName('savings'), 'money') + mnUnsynced()
     + '<div class="summary-strip">' + cmCard(t('Total saved'), cmMoneyText(MN.savings(mnRows())), 's-card-income') + '</div>'
     + '<div class="quick-row">' + cmQuick('ti-plus', t('Deposit'), "mnRecord('savings','deposit')", true)
     + cmQuick('ti-minus', t('Withdraw'), "mnRecord('savings','withdraw')") + '</div>' + mnList('savings');
@@ -137,7 +142,7 @@ CM_PAGES['money-settings'] = function () {
     + field('mn-vname', t('Name of your second business')) + field('mn-sname', t('Name of your savings account'))
     + field('mn-target', t('Startup capital to recover'), true) + field('mn-limit', t('Daily spending limit (0 to turn off)'), true)
     + '<div class="ag-error"></div><button class="btn-primary" style="width:100%" onclick="mnSaveForm()">' + t('Save changes') + '</button></div>'
-    + '<div class="card cm-form"><div>' + t('Personal money now') + ': <b>' + cmMoneyText(MN.personal(mnRows(), expenses)) + '</b></div>'
+    + '<div class="card cm-form"><div>' + t('Personal money now') + ': <b id="mn-now">' + cmMoneyText(MN.personal(mnRows(), expenses)) + '</b></div>'
     + '<button class="btn-ghost" onclick="mnSetBalance()">' + t('Set starting balance') + '</button></div>';
   function typed(key) { return s[key] === MONEY_DEFAULTS[key] ? '' : unescHtml(s[key]); }
   document.getElementById('mn-vname').value = typed('venture_name');
