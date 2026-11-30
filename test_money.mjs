@@ -67,3 +67,9 @@ test('today spend and limit states', () => {
     ['off', 'ok', 'warn', 'warn', 'over']);
 });
 test('local date uses the device calendar', () => assert.equal(MN.localDate(new Date(2026, 0, 5, 0, 30)), '2026-01-05'));
+
+// Records carry the device's local date, so every date or month key must be local too.
+test('the app never builds a date key from UTC', () => {
+  const html = readFileSync(new URL('./public/index.html', import.meta.url), 'utf8');
+  assert.deepEqual(html.match(/toISOString\(\)\s*\.(slice|split|substr)/g) || [], []);
+});

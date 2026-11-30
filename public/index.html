@@ -3654,9 +3654,8 @@ function txCard(e, showDel=true) {
 function renderDashboard() {
   if (typeof mnDashboard === 'function') mnDashboard();
   const now = new Date();
-  const mk      = now.toISOString().slice(0,7);                                   // "YYYY-MM"
-  const prevMk  = new Date(now.getFullYear(), now.getMonth()-1, 1)
-                      .toISOString().slice(0,7);                                   // last month
+  const mk      = MN.localDate(now).slice(0,7);                                   // "YYYY-MM"
+  const prevMk  = MN.localDate(new Date(now.getFullYear(), now.getMonth()-1, 1)).slice(0,7);                                   // last month
 
   // All out/in for current month
   const mOut  = expenses.filter(e => e.date.startsWith(mk) && e.type==='out');
@@ -3736,7 +3735,7 @@ function renderDashboard() {
   const wData=[], wLabels=[];
   for (let i=6; i>=0; i--) {
     const d = new Date(now); d.setDate(now.getDate()-i);
-    const ds = d.toISOString().split('T')[0];
+    const ds = MN.localDate(d);
     wData.push(+expenses.filter(e=>e.date===ds&&e.type==='out').reduce((s,e)=>s+e.amount,0).toFixed(2));
     wLabels.push([t('Mon'),t('Tue'),t('Wed'),t('Thu'),t('Fri'),t('Sat'),t('Sun')][(d.getDay()+6)%7]);
   }
@@ -4010,7 +4009,7 @@ function deleteCatEditor() {
 //  BUDGETS
 // ═══════════════════════════════════════
 function renderBudgets() {
-  const mk   = new Date().toISOString().slice(0,7);
+  const mk   = MN.localDate().slice(0,7);
   const mOut = expenses.filter(e=>e.date.startsWith(mk)&&e.type==='out');
   const withBudget = Object.entries(categories).filter(([,c])=>c.budget>0);
 
@@ -4076,7 +4075,7 @@ function insFilteredOut() {
   const out = expenses.filter(e=>e.type==='out');
   if (insPeriod === 0) return out;
   const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - insPeriod);
-  const cs = cutoff.toISOString().split('T')[0];
+  const cs = MN.localDate(cutoff);
   return out.filter(e=>e.date >= cs);
 }
 
@@ -4407,7 +4406,7 @@ function renderMonthlyTable() {
 function renderSavingsPotential(out, total, dailyAvg, catTotals, catCounts, recurTotal, proj30, totalBud) {
   const opportunities = [];
   const now = new Date();
-  const thisMonth = now.toISOString().slice(0,7);
+  const thisMonth = MN.localDate(now).slice(0,7);
   const mOut = expenses.filter(e=>e.date.startsWith(thisMonth)&&e.type==='out');
 
   // 1. Dining reduction (cut 20%)
@@ -4557,7 +4556,7 @@ function dateRange(startDaysAgo, endDaysAgo=0) {
   const dates = [];
   for (let i = startDaysAgo; i >= endDaysAgo; i--) {
     const d = new Date(now); d.setDate(now.getDate() - i);
-    dates.push(d.toISOString().split('T')[0]);
+    dates.push(MN.localDate(d));
   }
   return dates;
 }
@@ -4585,7 +4584,7 @@ function analyzeSpending() {
   const lastWeek  = dateRange(13, 7);
   const last30    = dateRange(29, 0);
   const last14    = dateRange(13, 0);
-  const thisMonth = (() => { const n=new Date(); return n.toISOString().slice(0,7); })();
+  const thisMonth = MN.localDate().slice(0,7);
 
   const thisWeekTotal = sumIn(expenses, thisWeek);
   const lastWeekTotal = sumIn(expenses, lastWeek);
@@ -5218,7 +5217,7 @@ function buildPlan() {
   }
 
   // 6. Budget-exceeded categories
-  const now = new Date(); const mk = now.toISOString().slice(0,7);
+  const now = new Date(); const mk = MN.localDate(now).slice(0,7);
   const mOut = expenses.filter(e=>e.date.startsWith(mk)&&e.type==='out');
   Object.entries(categories).forEach(([k,c]) => {
     if (!c.budget) return;
@@ -5475,7 +5474,7 @@ let storyCharts = {};
 
 function storyShift(dir) {
   const now = new Date();
-  const minDate = expenses.filter(e=>e.type==='out').reduce((m,e)=>e.date<m?e.date:m, now.toISOString().split('T')[0]);
+  const minDate = expenses.filter(e=>e.type==='out').reduce((m,e)=>e.date<m?e.date:m, MN.localDate(now));
   const minOffset = -(Math.ceil((now - new Date(minDate.slice(0,7)+'-01')) / (30*864e5)) + 1);
   storyOffset = Math.min(0, Math.max(minOffset, storyOffset + dir));
   renderStory();
@@ -5485,7 +5484,7 @@ function storyMonthKey(offset) {
   const d = new Date();
   d.setDate(1);
   d.setMonth(d.getMonth() + offset);
-  return d.toISOString().slice(0,7);
+  return MN.localDate(d).slice(0,7);
 }
 
 function renderStory() {
