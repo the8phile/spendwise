@@ -1981,7 +1981,10 @@ async function _cloudSyncOnce() {
     for (const key of PREF_KEYS) {
       const first = !(key in state.synced);
       const cloud = prefs[key];
-      if (!cloud || (!first && (key in wasDirty || key in state.dirty))) { push.push(key); continue; }
+      // Money settings the owner typed also win on a first sync: the cloud copy there is
+      // often only defaults that another device uploaded by itself.
+      const typed = key === 'money' && key in state.dirty && state.dirty[key] !== JSON.stringify(MONEY_DEFAULTS);
+      if (!cloud || typed || (!first && (key in wasDirty || key in state.dirty))) { push.push(key); continue; }
       if (key === 'profile')   applyProfilePref(cloud);
       if (key === 'quick_add') saveQuickAddItems(cloud);
       if (key === 'money')     mnSaveSettings(cloud);

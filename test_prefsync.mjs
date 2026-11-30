@@ -378,3 +378,33 @@ test('money settings stay with their account across a switch', async () => {
   await back.sync();
   assert.deepEqual(back.cloud.money, MINE);
 });
+
+// Another device uploaded untouched defaults before this one ever synced the key.
+const UNTOUCHED = { venture_name: 'Second business', savings_name: 'Savings', capital_target: 0, daily_limit: 3000 };
+
+test('settings typed before the first sync beat auto-uploaded defaults', async () => {
+  const d = device({ cloud: { money: clone(UNTOUCHED) }, online: false });
+  d.ctx.mnSaveSettings(MINE);
+  d.net.online = true;
+  d.store.set('sw_api_token', 'tok');
+  await d.sync();
+  assert.deepEqual(clone(d.ctx.mnSettings()), MINE);
+  assert.deepEqual(d.cloud.money, MINE);
+});
+
+test('settings typed while the first sync is in flight are kept', async () => {
+  const d = device({ cloud: { money: clone(UNTOUCHED) } });
+  d.net.hook = (method, path) => { if (`${method} ${path}` === 'GET /prefs') { d.net.hook = null; d.ctx.mnSaveSettings(MINE); } };
+  await d.sync();
+  assert.deepEqual(d.cloud.money, MINE);
+});
+
+test('unsent but untouched settings never replace the cloud on a first sync', async () => {
+  const d = device({ cloud: { money: clone(MINE) }, online: false });
+  d.ctx.mnSaveSettings(UNTOUCHED);
+  d.net.online = true;
+  d.store.set('sw_api_token', 'tok');
+  await d.sync();
+  assert.deepEqual(clone(d.ctx.mnSettings()), MINE);
+  assert.deepEqual(d.cloud.money, MINE);
+});
