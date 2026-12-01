@@ -73,13 +73,15 @@ function cmOpen(page, contactId) { cmContactId = contactId || ''; nav(page, null
 CM_PAGES.chips = function () {
   var d = cmData(), month = today().slice(0, 7);
   var p = CM.profit(d.entries, month + '-01', month + '-31');
+  var r = CM.ready(d.products, d.entries);
   document.getElementById('cm-home').innerHTML =
     cmHead('ChipsMe', 'dashboard')
     + (cloudSignedIn() && cmStore.unsynced() ? '<div class="card" style="margin-bottom:12px">' + t('{n} changes are not synced yet.', { n: cmStore.unsynced() }) + '</div>' : '')
-    + '<div class="summary-strip">' + cmCard(t('Capital'), cmMoneyText(CM.capital(d.products, d.entries)), 's-card-balance')
-    + cmCard(t('Cash'), cmMoneyText(CM.cash(d.entries)), 's-card-income')
+    + '<div class="summary-strip">' + cmCard(t('Capital'), r.all ? cmMoneyText(CM.capital(d.products, d.entries)) : t('Not set'), 's-card-balance')
+    + cmCard(t('Cash'), r.cash ? cmMoneyText(CM.cash(d.entries)) : t('Not set'), 's-card-income')
     + cmCard(t('Money owed'), cmMoneyText(CM.totalOwed(d.entries)), 's-card-budget')
-    + cmCard(t('Stock value'), money(CM.stockValue(d.products, d.entries)), 's-card-expense') + '</div>'
+    + cmCard(t('Stock value'), r.stock ? money(CM.stockValue(d.products, d.entries)) : t('Not set'), 's-card-expense') + '</div>'
+    + (r.all ? '' : '<div class="card" style="margin-bottom:12px">' + t('Enter opening cash and a count for every product to see Cash, Stock value and Capital.') + '</div>')
     + '<div class="set-list"><div class="set-row">' + t('Profit this month') + '<span class="set-val">' + cmMoneyText(p.profit) + '</span></div>'
     + '<div class="set-row">' + t('Losses this month') + '<span class="set-val">' + money(p.losses) + '</span></div></div>'
     + '<div class="quick-row">'
@@ -248,10 +250,11 @@ function cmDelete(id) {
 // ── Stock ──
 CM_PAGES['chips-stock'] = function () {
   var d = cmData(), low = CM.lowStock(d.products, d.entries).map(function (x) { return x.product.product_key; });
+  var r = CM.ready(d.products, d.entries);
   document.getElementById('cm-stock').innerHTML = cmHead(t('Stock'), 'chips') + d.products.map(function (p) {
     var k = escHtml(p.product_key), isLow = low.indexOf(p.product_key) >= 0;
     return '<div class="card" style="margin-bottom:12px"><div class="card-head"><div class="card-title" translate="no">' + p.name + '</div>'
-      + '<span class="chip ' + (isLow ? 'chip-purple' : 'chip-muted') + '">' + cmQty(CM.stock(d.entries, p.product_key)) + ' ' + t('packets') + (isLow ? ' · ' + t('Low') : '') + '</span></div>'
+      + '<span class="chip ' + (isLow ? 'chip-purple' : 'chip-muted') + '">' + (r.product(p.product_key) ? cmQty(CM.stock(d.entries, p.product_key)) + ' ' + t('packets') : t('Not set')) + (isLow ? ' · ' + t('Low') : '') + '</span></div>'
       + '<div class="quick-row">'
       + cmQuick('ti-plus', t('Restock'), 'cmStockAction(\'restock\',\'' + k + '\')', true)
       + cmQuick('ti-trash', t('Loss'), 'cmStockAction(\'loss\',\'' + k + '\')')
@@ -334,6 +337,12 @@ function cmReadImport(input) {
   reader.onload = function () {
     try {
       var file = JSON.parse(reader.result);
+      var missing = CM.missingKeys(file);
+      if (missing.length) {
+        cmImportFile = null;
+        document.getElementById('cm-preview').innerHTML = '';
+        return cmError(t('Missing people in this file: {keys}', { keys: missing.join(', ') }));
+      }
       CM.buildImport(file, {}, 'check', escHtml);   // validates everything before any preview
       cmImportFile = file;
       document.querySelector('#cm-import .ag-error').style.display = 'none';
@@ -353,7 +362,8 @@ function cmPreview(file) {
   var undated = file.debts.filter(function (d) { return !d.date; }).length;
   var owed = file.debts.reduce(function (s, d) { return s + d.amount; }, 0);
   var box = document.getElementById('cm-preview');
-  box.innerHTML = '<div class="set-list"><div class="set-row">' + t('Past sales') + '<span class="set-val">' + file.sales.length + '</span></div>'
+  box.innerHTML = '<div class="set-list"><div class="set-row">' + t('People') + '<span class="set-val">' + people.length + '</span></div>'
+    + '<div class="set-row">' + t('Past sales') + '<span class="set-val">' + file.sales.length + '</span></div>'
     + '<div class="set-row">' + t('Open debts') + '<span class="set-val">' + file.debts.length + ' · ' + money(owed) + '</span></div>'
     + '<div class="set-row">' + t('Debts to check') + '<span class="set-val">' + flagged + '</span></div>'
     + '<div class="set-row">' + t('Undated debts') + '<span class="set-val">' + undated + '</span></div></div>'

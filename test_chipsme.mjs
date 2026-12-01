@@ -113,3 +113,22 @@ test('an edited sale keeps its identity and its profit unless the product change
   const imported = CM.editedSale({ ...old, import_id: 'imp' }, { amount: 3000, paid: 0 }, 200);
   assert.deepEqual([imported.import_id, imported.paid], ['imp', 3000]);
 });
+test('cash and stock are unknown until their opening figures are entered, 0 included', () => {
+  const products = [{ product_key: 'mini' }, { product_key: 'max' }];
+  const some = [e('opening_stock', { product_key: 'mini', quantity: 0 }), e('restock', { product_key: 'max', quantity: 3 })];
+  const r = CM.ready(products, some);
+  assert.deepEqual([r.cash, r.stock, r.all, r.product('mini'), r.product('max')], [false, false, false, true, false]);
+  const full = CM.ready(products, [...some, e('opening_stock', { product_key: 'max' }), e('opening_cash')]);
+  assert.equal(full.all, true);
+});
+test('a flagged debt says so in its note', () => {
+  const f = { version: 1, contacts: [{ key: 'a', name: 'A' }], sales: [], debts: [
+    { contact_key: 'a', amount: 1, flagged: true, note: 'check' }, { contact_key: 'a', amount: 1, flagged: true },
+    { contact_key: 'a', amount: 1, note: 'plain' }] };
+  assert.deepEqual(plain(CM.buildImport(f, {}, 'i', (s) => s).entries.map((x) => x.note)), ['Flagged: check', 'Flagged', 'plain']);
+});
+test('missing person keys are listed once each', () => {
+  const f = { contacts: [{ key: 'a' }], sales: [{ contact_key: 'b' }, { contact_key: 'a' }], debts: [{ contact_key: 'b' }, { contact_key: 'c' }] };
+  assert.deepEqual(plain(CM.missingKeys(f)), ['b', 'c']);
+  assert.deepEqual(plain(CM.missingKeys({})), []);
+});

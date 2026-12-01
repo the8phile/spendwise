@@ -114,6 +114,23 @@ var CM = (function () {
     return row;
   }
 
+  /* Cash and stock are unknown until their opening figures are entered; 0 counts. */
+  function ready(products, entries) {
+    var mine = ours(entries);
+    function has(type, key) {
+      return mine.some(function (e) { return e.entry_type === type && (key === undefined || e.product_key === key); });
+    }
+    function product(key) { return has('opening_stock', key); }
+    var cash = has('opening_cash'), stock = products.every(function (p) { return product(p.product_key); });
+    return { cash: cash, stock: stock, all: cash && stock, product: product };
+  }
+  function missingKeys(file) {
+    if (!file || !Array.isArray(file.contacts) || !Array.isArray(file.sales) || !Array.isArray(file.debts)) return [];
+    var known = new Set(file.contacts.map(function (c) { return c && c.key; }));
+    var used = file.sales.concat(file.debts).map(function (x) { return x && x.contact_key; });
+    return Array.from(new Set(used.filter(function (k) { return !known.has(k); }))).map(String);
+  }
+
   /* Turn an import file into records. Validates everything; throws before returning
    * anything if any part is wrong. choices = { merge: {key: targetKey}, kind: {key: kind} } */
   function buildImport(file, choices, importId, escape) {
@@ -146,8 +163,10 @@ var CM = (function () {
         date: day(s.date) });
     });
     file.debts.forEach(function (d) {
+      var note = String(d.note || '').replace(/\u0000/g, '');
+      if (d.flagged) note = note ? 'Flagged: ' + note : 'Flagged';
       add({ entry_type: 'opening_debt', amount: num(d.amount), contact_id: contactId(d.contact_key),
-        date: day(d.date), note: escape(String(d.note || '').replace(/\u0000/g, '').slice(0, 500)) });
+        date: day(d.date), note: escape(note.slice(0, 500)) });
     });
     return { contacts: contacts, entries: entries };
   }
@@ -155,5 +174,5 @@ var CM = (function () {
   return { DEFAULT_PRODUCTS: DEFAULT_PRODUCTS, parseQty: parseQty, parseMoney: parseMoney, round: round,withDefaults: withDefaults, stock: stock,
            balances: balances, totalOwed: totalOwed, cash: cash, profit: profit, stockValue: stockValue,
            capital: capital, contactStats: contactStats, lowStock: lowStock, buildImport: buildImport,
-           editedSale: editedSale };
+           editedSale: editedSale, ready: ready, missingKeys: missingKeys };
 })();

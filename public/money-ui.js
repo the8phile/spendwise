@@ -104,6 +104,7 @@ CM_PAGES.money = function () {
   document.getElementById('mn-overview').innerHTML = cmHead(t('Overview'), 'dashboard')
     + mnUnsynced()
     + '<div class="summary-strip">' + cmCard(t('Net worth'), cmMoneyText(x.net), 's-card-balance') + '</div>'
+    + (CM.ready(d.products, d.entries).all ? '' : '<div class="card" style="margin-bottom:12px">' + t('ChipsMe figures need opening cash and stock counts. Enter them in ChipsMe.') + '</div>')
     + mnTodayCard()
     + '<div class="set-list">' + mnItem('ChipsMe', x.chips, "nav('chips',null)")
     + mnItem(mnName('venture'), x.venture, "nav('venture',null)")
