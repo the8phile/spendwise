@@ -65,6 +65,42 @@ def evening_message(lang: str, day: dict) -> tuple:
     return title, body + (extra if day["losses"] else "")
 
 
+def box_problem(lang: str, kind: str) -> str:
+    """What the iPhone shortcut shows when there are no figures."""
+    if kind == "stopped":
+        return ("Cette clé ne fonctionne plus. Créez-en une nouvelle dans SpendWise." if lang == "fr"
+                else "This key no longer works. Make a new one in SpendWise.")
+    return "Ouvrez SpendWise une fois, puis réessayez." if lang == "fr" else "Open SpendWise once, then try again."
+
+
+def box_message(lang: str, box: dict, saved: str) -> str:
+    """The figures the iPhone shortcut shows. saved is the app's last save, local time."""
+    fr = lang == "fr"
+
+    def money(value: float) -> str:
+        return f"{amount(value)} FCFA"
+
+    def gain(value: float) -> str:
+        return ("+" if value >= 0 else "") + money(value)
+
+    lines = [("Valeur nette : " if fr else "Net worth: ") + money(box["net"])]
+    if box["change"] is not None:
+        percent = ""
+        if box["percent"] is not None:
+            number = f"{box['percent']:+}"
+            percent = f" ({number.replace('.', ',')} %)" if fr else f" ({number}%)"
+        lines.append(("Ce mois-ci : " if fr else "This month: ") + gain(box["change"]) + percent)
+    today = box["today"]
+    active = today["sales_count"] or today["losses"]
+    prefix = ("Aujourd’hui : " if fr else "Today: ") if active else ""
+    lines.append(prefix + evening_message(lang, today)[1])
+    lines.append(("On me doit : " if fr else "Owed to me: ") + money(box["owed"]))
+    cashback = f" (cashback {gain(box['last_cashback'])})" if box["last_cashback"] else ""
+    lines.append(("Épargne : " if fr else "Savings: ") + money(box["savings"]) + cashback)
+    lines.append(("Enregistré par l’application : " if fr else "Saved by the app: ") + saved)
+    return "\n".join(lines)
+
+
 def test_message(lang: str) -> tuple:
     return "SpendWise", "Les notifications fonctionnent." if lang == "fr" else "Notifications work."
 

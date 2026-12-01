@@ -19,6 +19,7 @@ from typing import Annotated, Any, Literal
 import anthropic
 import httpx
 from fastapi import Body, Depends, FastAPI, File, Form, HTTPException, Header, Response, UploadFile
+from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.exc import IntegrityError
@@ -1169,7 +1170,7 @@ def cron(job: Literal["morning", "evening"], authorization: Annotated[str | None
 
 
 # ── iPhone Home Screen box ───────────────────────────────────────────────────
-# A script on the phone reads a few totals with its own key, which can do nothing else.
+# A shortcut on the phone reads a few totals with its own key, which can do nothing else.
 
 Total = Annotated[float, Field(ge=-1e15, le=1e15, allow_inf_nan=False)]
 
@@ -1248,8 +1249,10 @@ def box_figures(conn, user_id: str, saved: dict, day: str) -> dict:
             "last_cashback": last or 0}
 
 
-@app.get("/api/box/view")
-def box_view(response: Response, authorization: Annotated[str | None, Header()] = None):
+@app.get("/api/box/text")
+def box_text(lang: str = "en", authorization: Annotated[str | None, Header()] = None):
+    """The figures as text the shortcut shows as it is, problems included."""
+    lang = "fr" if lang == "fr" else "en"
     scheme, _, key = (authorization or "").partition(" ")
     with engine.connect() as conn:
         row = None
@@ -1257,12 +1260,13 @@ def box_view(response: Response, authorization: Annotated[str | None, Header()] 
             row = conn.execute(text("SELECT user_id, summary, saved_at FROM home_boxes WHERE key_hash = :h"),
                                {"h": sha256_hex(key.strip())}).mappings().first()
         if row is None:
-            raise HTTPException(401, "This script no longer works")
+            return PlainTextResponse(notify.box_problem(lang, "stopped"), 401)
         if not row["summary"]:
-            raise HTTPException(409, "Open SpendWise once, then try again")
-        response.headers["Cache-Control"] = "no-store"
+            return PlainTextResponse(notify.box_problem(lang, "waiting"), 409)
         figures = box_figures(conn, row["user_id"], json.loads(row["summary"]), local_day())
-    return {**figures, "saved_at": row["saved_at"]}
+    saved = datetime.fromisoformat(row["saved_at"]) + timedelta(hours=1)   # Cameroon, UTC+1
+    return PlainTextResponse(notify.box_message(lang, figures, saved.strftime("%d/%m %H:%M")),
+                             headers={"Cache-Control": "no-store"})
 
 
 # ── Local dev only ───────────────────────────────────────────────────────────

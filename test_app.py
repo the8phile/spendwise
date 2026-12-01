@@ -1,6 +1,7 @@
 """Run with: python -m pytest -q"""
 import json
 import os
+import re
 import uuid
 from types import SimpleNamespace
 
@@ -1020,8 +1021,8 @@ def box_key(token):
     return client.post("/api/box", headers=auth(token)).json()["key"]
 
 
-def box_view(key):
-    return client.get("/api/box/view", headers=auth(key))
+def box_text(key, lang=""):
+    return client.get("/api/box/text" + (f"?lang={lang}" if lang else ""), headers=auth(key))
 
 
 def email_of(token):
@@ -1039,7 +1040,7 @@ def test_a_summary_is_saved_only_under_its_own_account(token):
     key = box_key(token)
     other = signup().json()["token"]
     assert box_save(token, account=email_of(other)).status_code == 409
-    assert box_view(key).status_code == 409                        # nothing was saved
+    assert box_text(key).status_code == 409                        # nothing was saved
     assert box_save(token, account=f" {email_of(token).upper()} ").status_code == 200
 
 
@@ -1048,17 +1049,20 @@ def test_box_key_is_made_replaced_and_turned_off(token):
     assert client.get("/api/box", headers=h).json() == {"on": False, "saved_at": ""}
     assert box_save(token).status_code == 409
     first = box_key(token)
-    assert box_view(first).status_code == 409                      # nothing saved yet
+    assert box_text(first).status_code == 409                      # nothing saved yet
+    assert box_text(first).text == "Open SpendWise once, then try again."
     assert box_save(token).status_code == 200
     assert client.get("/api/box", headers=h).json()["saved_at"]
     second = box_key(token)
-    assert box_view(first).status_code == 401
-    assert box_view(second).status_code == 200                     # the summary stays
-    assert box_view(second).headers["cache-control"] == "no-store"
+    assert box_text(first).status_code == 401
+    assert box_text(first).text == "This key no longer works. Make a new one in SpendWise."
+    assert box_text(first, "fr").text.startswith("Cette clé ne fonctionne plus")
+    assert box_text(second).status_code == 200                     # the summary stays
+    assert box_text(second).headers["cache-control"] == "no-store"
     with srv.engine.connect() as conn:
         assert second not in conn.execute(text("SELECT key_hash FROM home_boxes")).scalars().all()
     assert client.delete("/api/box", headers=h).json() == {"on": False, "saved_at": ""}
-    assert box_view(second).status_code == 401
+    assert box_text(second).status_code == 401
 
 
 def test_a_new_password_stops_the_box(token):
@@ -1066,14 +1070,14 @@ def test_a_new_password_stops_the_box(token):
     box_save(token)
     r = client.post("/api/auth/password", headers=auth(token),
                     json={"current_password": "secret1", "new_password": "secret2"})
-    assert r.status_code == 204 and box_view(key).status_code == 401
+    assert r.status_code == 204 and box_text(key).status_code == 401
 
 
 def test_box_key_and_sign_in_do_not_swap_and_accounts_stay_apart(token):
     key = box_key(token)
     box_save(token, savings=0)
-    assert box_view(token).status_code == 401
-    assert client.get("/api/box/view").status_code == 401
+    assert box_text(token).status_code == 401
+    assert client.get("/api/box/text").status_code == 401
     assert client.get("/api/ledger", headers=auth(key)).status_code == 401
     assert [client.get("/api/box").status_code, client.post("/api/box").status_code,
             client.delete("/api/box").status_code,
@@ -1081,7 +1085,8 @@ def test_box_key_and_sign_in_do_not_swap_and_accounts_stay_apart(token):
     other = signup().json()["token"]
     other_key = box_key(other)
     box_save(other, net=9, savings=0)
-    assert box_view(other_key).json()["net"] == 9 and box_view(key).json()["net"] == 1000
+    assert box_text(other_key).text.startswith("Net worth: 9 FCFA\n")
+    assert box_text(key).text.startswith("Net worth: 1,000 FCFA\n")
 
 
 def test_box_summary_takes_only_numbers_and_a_month(token):
@@ -1103,13 +1108,16 @@ def test_box_figures_follow_the_records(token, monkeypatch):
         {"offline_id": "s", "entry_type": "sale", "product_key": "max", "quantity": 2, "amount": 4000,
          "unit_profit": 200, "date": "2026-03-02"},
         {"offline_id": "l", "entry_type": "loss", "amount": 100, "date": "2026-03-02"}])
-    out = box_view(key).json()
-    assert out.pop("saved_at")
-    assert out == {"day": "2026-03-02", "net": 1020, "change": 120, "percent": 13.3, "owed": 50,
-                   "savings": 420, "last_cashback": 20,
-                   "today": {"sales_count": 1, "packets": 2, "sales": 4000, "profit": 300, "losses": 100}}
+    answer = box_text(key)
+    assert answer.headers["content-type"] == "text/plain; charset=utf-8"
+    lines = answer.text.split("\n")
+    assert lines[:5] == ["Net worth: 1,020 FCFA", "This month: +120 FCFA (+13.3%)",
+                         "Today: 2 packets sold, 4,000 FCFA sales, 300 FCFA profit. Losses: 100 FCFA.",
+                         "Owed to me: 50 FCFA", "Savings: 420 FCFA (cashback +20 FCFA)"]
+    assert re.fullmatch(r"Saved by the app: \d\d/\d\d \d\d:\d\d", lines[5]) and len(lines) == 6
+    assert box_text(key, "fr").text.split("\n")[:2] == ["Valeur nette : 1,020 FCFA", "Ce mois-ci : +120 FCFA (+13,3 %)"]
     box_save(token, net=100, savings=420, month_cashback=20)       # nothing held before the earnings
-    assert (box_view(key).json()["change"], box_view(key).json()["percent"]) == (100, None)
+    assert box_text(key).text.split("\n")[1] == "This month: +100 FCFA"
     monkeypatch.setattr(srv, "local_day", lambda: "2026-04-01")
-    april = box_view(key).json()
-    assert (april["change"], april["percent"], april["today"]["sales_count"]) == (None, None, 0)
+    assert box_text(key).text.split("\n")[:3] == [
+        "Net worth: 100 FCFA", "No sales recorded today.", "Owed to me: 50 FCFA"]
