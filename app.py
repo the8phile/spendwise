@@ -5,8 +5,10 @@ Every route lives under /api; Vercel serves public/ from its CDN.
 """
 import hashlib
 import hmac
+import html
 import json
 import os
+import re
 import secrets
 import uuid
 from datetime import date, datetime, timezone
@@ -103,6 +105,9 @@ SCHEMA = [
         paid DOUBLE PRECISION, unit_profit DOUBLE PRECISION, contact_id TEXT, note TEXT,
         date TEXT, import_id TEXT, deleted INTEGER DEFAULT 0, updated_at TEXT NOT NULL,
         PRIMARY KEY (user_id, offline_id))""",
+    """CREATE TABLE IF NOT EXISTS sheet_sent (
+        user_id TEXT NOT NULL, record_id TEXT NOT NULL, sent_at TEXT NOT NULL,
+        PRIMARY KEY (user_id, record_id))""",
 ]
 
 engine = make_engine(db_url())
@@ -346,7 +351,7 @@ def get_prefs(user: User):
         rows = conn.execute(
             text("SELECT key, value FROM prefs WHERE user_id = :u"), {"u": user["id"]}
         ).all()
-    return {key: json_or_raw(value) for key, value in rows}
+    return {key: json_or_raw(value) for key, value in rows if key != "sheets"}   # has its own routes
 
 
 @app.put("/api/prefs/{key}")
@@ -708,6 +713,167 @@ def transcribe(user: AiUser, file: Annotated[UploadFile, File()],
     if r.status_code != 200:
         raise HTTPException(502, f"Transcription error ({r.status_code})")
     return {"text": str(r.json().get("text", "")).strip()[:2000]}
+
+
+# ── Google Sheets ────────────────────────────────────────────────────────────
+# New ChipsMe sales and payments go to the owner's Apps Script web app, which
+# places them in the sheet and skips any it already holds.
+
+SHEET_URL = re.compile(r"https://script\.google\.com/macros/s/[A-Za-z0-9_-]{20,200}/exec")
+SHEET_REPLY_HOST = "script.googleusercontent.com"
+SHEET_BATCH = 100
+PRODUCT_NAMES = {"mini": "ChipsMe Mini", "max": "ChipsMe Max", "peanut": "Peanut", "mata": "Mata chips"}
+
+WAITING = text("""
+    SELECT l.offline_id, l.entry_type, l.date, l.product_key, l.quantity, l.amount, l.paid, l.unit_profit,
+           c.name AS person, p.name AS product
+    FROM ledger_entries l
+    LEFT JOIN contacts c ON c.user_id = l.user_id AND c.contact_id = l.contact_id
+    LEFT JOIN products p ON p.user_id = l.user_id AND p.product_key = l.product_key
+    LEFT JOIN sheet_sent s ON s.user_id = l.user_id AND s.record_id = l.offline_id
+    WHERE l.user_id = :u AND l.entity = 'chipsme' AND l.entry_type IN ('sale', 'payment')
+      AND l.deleted = 0 AND COALESCE(l.import_id, '') = '' AND l.date >= :since AND s.record_id IS NULL
+      AND (COALESCE(l.contact_id, '') = '' OR c.contact_id IS NOT NULL)
+    ORDER BY l.date, l.offline_id""")
+
+
+class SheetsIn(BaseModel):
+    url: str = Field("", max_length=300)
+    since: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    enabled: bool = False
+
+    @model_validator(mode="after")
+    def address_is_a_script(self):
+        if self.url and not SHEET_URL.fullmatch(self.url):
+            raise ValueError("Use the web app address that ends in /exec")
+        if self.enabled and not self.url:
+            raise ValueError("Add the web app address first")
+        return self
+
+
+def load_sheets(conn, user_id: str) -> dict:
+    raw = conn.execute(text("SELECT value FROM prefs WHERE user_id = :u AND key = 'sheets'"),
+                       {"u": user_id}).scalar()
+    empty = {"url": "", "secret": "", "since": "", "enabled": False, "last_sent_at": "", "last_error": ""}
+    return {**empty, **(json.loads(raw) if raw else {})}
+
+
+def save_sheets(conn, user_id: str, state: dict) -> None:
+    conn.execute(
+        text("INSERT INTO prefs (user_id, key, value, updated_at) VALUES (:u, 'sheets', :v, :t) "
+             "ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at"),
+        {"u": user_id, "v": json.dumps(state), "t": now()})
+
+
+def waiting_records(conn, user_id: str, state: dict) -> list:
+    if not state["since"]:
+        return []
+    return conn.execute(WAITING, {"u": user_id, "since": state["since"]}).mappings().all()
+
+
+def sheet_answer(user_id: str) -> dict:
+    with engine.begin() as conn:
+        state = load_sheets(conn, user_id)
+        if not state["secret"]:
+            state["secret"] = secrets.token_urlsafe(32)
+            save_sheets(conn, user_id, state)
+        return {**state, "waiting": len(waiting_records(conn, user_id, state))}
+
+
+@app.get("/api/sheets")
+def sheets_get(user: User):
+    return sheet_answer(user["id"])
+
+
+@app.put("/api/sheets")
+def sheets_put(body: SheetsIn, user: User):
+    sheet_answer(user["id"])   # makes the secret
+    with engine.begin() as conn:
+        state = load_sheets(conn, user["id"])
+        if body.url != state["url"]:
+            # Another sheet (or a new deployment): send again; the script skips rows it has.
+            conn.execute(text("DELETE FROM sheet_sent WHERE user_id = :u"), {"u": user["id"]})
+            state["last_sent_at"] = state["last_error"] = ""
+        state.update(body.model_dump())
+        save_sheets(conn, user["id"], state)
+    return sheet_answer(user["id"])
+
+
+def sheet_record(row) -> dict:
+    quantity = row["quantity"] or 0
+    product = html.unescape(row["product"] or "") or PRODUCT_NAMES.get(row["product_key"], row["product_key"] or "")
+    return {"id": row["offline_id"], "type": row["entry_type"], "date": row["date"],
+            "name": html.unescape(row["person"] or "") or "Walk-in", "product": product, "packets": quantity,
+            "amount": row["amount"] or 0, "paid": row["paid"] or 0,
+            "gain": round(quantity * (row["unit_profit"] or 0), 2)}
+
+
+def call_script(url: str, payload: dict) -> dict:
+    """One request to the Apps Script. It answers through a redirect to Google's content host."""
+    try:
+        r = httpx.post(url, json=payload, timeout=25.0, follow_redirects=False)
+        if r.status_code in (301, 302, 303):
+            target = httpx.URL(r.headers.get("location", ""))
+            if target.scheme != "https" or target.host != SHEET_REPLY_HOST:
+                raise HTTPException(502, "The sheet script sent an unexpected redirect. Check who has access.")
+            r = httpx.get(target, timeout=25.0, follow_redirects=False)
+        if r.status_code != 200:
+            raise HTTPException(502, f"The sheet script answered {r.status_code}")
+        data = r.json()
+    except (httpx.HTTPError, httpx.InvalidURL):
+        raise HTTPException(502, "Could not reach the sheet script") from None
+    except ValueError:
+        raise HTTPException(502, "The sheet script did not answer properly. Check the deployment.") from None
+    if not isinstance(data, dict) or data.get("ok") is not True:
+        detail = data.get("error") if isinstance(data, dict) else None
+        raise HTTPException(502, str(detail or "The sheet script reported an error")[:200])
+    return data
+
+
+@app.post("/api/sheets/test")
+def sheets_test(user: User):
+    state = sheet_answer(user["id"])
+    if not state["url"]:
+        raise HTTPException(409, "Add the web app address first")
+    call_script(state["url"], {"secret": state["secret"], "action": "test", "records": []})
+    return {"ok": True}
+
+
+def note_result(user_id: str, url: str, error: str, accepted: list) -> None:
+    with engine.begin() as conn:
+        state = load_sheets(conn, user_id)
+        if state["url"] != url:   # changed while sending: what happened belongs to the old sheet
+            return
+        for record_id in accepted:
+            conn.execute(text("INSERT INTO sheet_sent (user_id, record_id, sent_at) VALUES (:u, :r, :t) "
+                              "ON CONFLICT (user_id, record_id) DO NOTHING"),
+                         {"u": user_id, "r": record_id, "t": now()})
+        state["last_error"] = error
+        if not error:
+            state["last_sent_at"] = now()
+        save_sheets(conn, user_id, state)
+
+
+@app.post("/api/sheets/send")
+def sheets_send(user: User):
+    with engine.connect() as conn:
+        state = load_sheets(conn, user["id"])
+        if not state["enabled"] or not state["url"]:
+            raise HTTPException(409, "Sheet sync is off")
+        rows = waiting_records(conn, user["id"], state)
+    batch = [sheet_record(r) for r in rows[:SHEET_BATCH]]
+    if not batch:
+        return {"sent": 0, "waiting": 0}
+    try:
+        data = call_script(state["url"], {"secret": state["secret"], "action": "send", "records": batch})
+    except HTTPException as e:
+        note_result(user["id"], state["url"], e.detail, [])
+        raise
+    asked = {r["id"] for r in batch}
+    listed = data.get("accepted")
+    accepted = sorted(asked & {i for i in listed if isinstance(i, str)}) if isinstance(listed, list) else []
+    note_result(user["id"], state["url"], "", accepted)
+    return {"sent": len(accepted), "waiting": len(rows) - len(accepted)}
 
 
 # ── Local dev only ───────────────────────────────────────────────────────────

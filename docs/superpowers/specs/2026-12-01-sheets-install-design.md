@@ -88,6 +88,8 @@ kept on the server and are not part of the synced preferences.
 
 - A new table `sheet_sent (user_id, record_id, sent_at)` records what the script
   accepted.
+- Changing the address forgets what was accepted, so everything since the start
+  date is sent to the new address; the script's notes prevent duplicates.
 - The address must match
   `https://script.google.com/macros/s/<id>/exec`. The only redirect followed is
   to `https://script.googleusercontent.com/`.
@@ -111,7 +113,8 @@ whose secret does not match.
 - Setup steps, in order: make a copy of the sheet and test there first; copy the
   script; in the sheet choose Extensions, Apps Script, paste, deploy as a web app
   (execute as the owner, access for anyone with the link); paste the web app
-  address; Test connection; turn sync on.
+  address; Test connection; turn sync on. Before switching to the real sheet's
+  address, delete test records in the app.
 - Start date, on/off switch, Test connection, Send now.
 - Last send time, number of records waiting, last error.
 - A reminder that edits and deletions in the app do not change the sheet.

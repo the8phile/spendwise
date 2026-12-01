@@ -508,3 +508,157 @@ def test_transcribe_provider_errors(listed, monkeypatch, provider, expected):
 def test_transcribe_provider_unreachable(listed, monkeypatch):
     fake_groq(monkeypatch, error=srv.httpx.ConnectError("no network"))
     assert upload(listed).status_code == 502
+
+
+# ── Google Sheets ────────────────────────────────────────────────────────────
+
+SCRIPT = "https://script.google.com/macros/s/" + "A" * 40 + "/exec"
+OTHER_SCRIPT = "https://script.google.com/macros/s/" + "B" * 40 + "/exec"
+
+
+def sheet_on(token, url=SCRIPT, since="2026-01-01", enabled=True):
+    return client.put("/api/sheets", headers=auth(token), json={"url": url, "since": since, "enabled": enabled})
+
+
+def record(oid, entry_type="sale", **kw):
+    return {"offline_id": oid, "entry_type": entry_type, "product_key": "mini", "quantity": 2, "amount": 4000,
+            "paid": 1000, "unit_profit": 200, "contact_id": "c1", "date": "2026-12-01", **kw}
+
+
+def fake_script(monkeypatch, answer=None, status=200, location=None, error=None):
+    """Stands in for the Apps Script; by default it accepts everything it is sent."""
+    calls = []
+
+    def reply(payload):
+        body = answer if answer is not None else {"ok": True, "accepted": [r["id"] for r in payload.get("records", [])]}
+        return SimpleNamespace(status_code=status, headers={}, json=lambda: body)
+
+    def post(url, **kwargs):
+        calls.append(("POST", url, kwargs.get("json")))
+        assert kwargs["follow_redirects"] is False
+        if error:
+            raise error
+        if location is not None:
+            return SimpleNamespace(status_code=302, headers={"location": location}, json=lambda: None)
+        return reply(kwargs["json"])
+
+    def get(url, **kwargs):
+        calls.append(("GET", str(url), None))
+        return reply(calls[0][2])
+
+    monkeypatch.setattr(srv.httpx, "post", post)
+    monkeypatch.setattr(srv.httpx, "get", get)
+    return calls
+
+
+def test_sheet_settings_create_a_secret_and_stay_out_of_prefs(token):
+    h = auth(token)
+    first = client.get("/api/sheets", headers=h).json()
+    assert first["url"] == "" and first["enabled"] is False and len(first["secret"]) >= 32 and first["waiting"] == 0
+    assert sheet_on(token).status_code == 200
+    assert client.get("/api/sheets", headers=h).json()["secret"] == first["secret"]
+    assert "sheets" not in client.get("/api/prefs", headers=h).json()
+    assert client.put("/api/prefs/sheets", headers=h, json={}).status_code == 422
+    assert client.get("/api/sheets", headers=auth(signup().json()["token"])).json()["url"] == ""
+    assert client.get("/api/sheets").status_code == 401
+
+
+@pytest.mark.parametrize("url", [
+    "http://script.google.com/macros/s/" + "A" * 40 + "/exec",
+    "https://script.google.com.evil.example/macros/s/" + "A" * 40 + "/exec",
+    "https://evil.example/?https://script.google.com/macros/s/" + "A" * 40 + "/exec",
+    "https://script.google.com@evil.example/macros/s/" + "A" * 40 + "/exec",
+    SCRIPT + "?x=1", SCRIPT + "\n", "https://script.google.com/macros/s//exec",
+])
+def test_sheet_address_is_strict(token, url):
+    assert sheet_on(token, url=url).status_code == 422
+
+
+def test_sheet_cannot_be_enabled_without_address_or_with_a_bad_date(token):
+    assert sheet_on(token, url="").status_code == 422
+    assert sheet_on(token, since="soon").status_code == 422
+
+
+def test_sheet_sends_only_new_chipsme_sales_and_payments(token, monkeypatch):
+    h = auth(token)
+    client.put("/api/contacts", headers=h, json=[{"contact_id": "c1", "name": "Buyer &amp; Co"}])
+    client.put("/api/ledger", headers=h, json=[
+        record("s1"), record("p1", "payment", amount=500, paid=0, quantity=0, product_key=""),
+        record("w1", contact_id="", paid=4000),
+        record("old", date="2025-12-31"), record("imp", import_id="imp-1"), record("ex", "expense"),
+        record("gone"), record("ghost", contact_id="c9"),
+        {"offline_id": "v1", "entity": "venture", "entry_type": "income", "amount": 9, "date": "2026-12-01"},
+    ])
+    client.delete("/api/ledger/gone", headers=h)
+    sheet_on(token)
+    assert client.get("/api/sheets", headers=h).json()["waiting"] == 3
+    calls = fake_script(monkeypatch)
+    assert client.post("/api/sheets/send", headers=h).json() == {"sent": 3, "waiting": 0}
+    sent = calls[0][2]
+    assert sent["action"] == "send" and sent["secret"] == client.get("/api/sheets", headers=h).json()["secret"]
+    by_id = {r["id"]: r for r in sent["records"]}
+    assert set(by_id) == {"s1", "p1", "w1"}
+    assert by_id["s1"] == {"id": "s1", "type": "sale", "date": "2026-12-01", "name": "Buyer & Co",
+                           "product": "ChipsMe Mini", "packets": 2, "amount": 4000, "paid": 1000, "gain": 400}
+    assert by_id["w1"]["name"] == "Walk-in" and by_id["p1"]["type"] == "payment"
+    assert client.post("/api/sheets/send", headers=h).json() == {"sent": 0, "waiting": 0}
+    assert len(calls) == 1 and client.get("/api/sheets", headers=h).json()["last_sent_at"]
+
+
+def test_sheet_marks_only_accepted_records_and_batches(token, monkeypatch):
+    h = auth(token)
+    client.put("/api/ledger", headers=h, json=[record(f"s{i:03}", contact_id="") for i in range(101)])
+    sheet_on(token)
+    fake_script(monkeypatch, answer={"ok": True, "accepted": ["s000", "s000", "nope"]})
+    assert client.post("/api/sheets/send", headers=h).json() == {"sent": 1, "waiting": 100}
+    calls = fake_script(monkeypatch)
+    assert client.post("/api/sheets/send", headers=h).json() == {"sent": 100, "waiting": 0}
+    assert len(calls[0][2]["records"]) == 100
+
+
+def test_sheet_new_address_resends_because_the_script_skips_duplicates(token, monkeypatch):
+    h = auth(token)
+    client.put("/api/ledger", headers=h, json=[record("s1", contact_id="")])
+    sheet_on(token)
+    fake_script(monkeypatch)
+    client.post("/api/sheets/send", headers=h)
+    assert sheet_on(token).json()["waiting"] == 0            # same address
+    assert sheet_on(token, url=OTHER_SCRIPT).json()["waiting"] == 1
+
+
+def test_sheet_follows_only_googles_reply_redirect(token, monkeypatch):
+    h = auth(token)
+    client.put("/api/ledger", headers=h, json=[record("s1", contact_id="")])
+    sheet_on(token)
+    for bad in ("https://evil.example/x", "http://script.googleusercontent.com/x", ""):
+        calls = fake_script(monkeypatch, location=bad)
+        assert client.post("/api/sheets/send", headers=h).status_code == 502
+        assert [c[0] for c in calls] == ["POST"]
+    calls = fake_script(monkeypatch, location="https://script.googleusercontent.com/macros/echo?k=1")
+    assert client.post("/api/sheets/send", headers=h).json()["sent"] == 1
+    assert [c[0] for c in calls] == ["POST", "GET"]
+
+
+@pytest.mark.parametrize("fake", [
+    {"error": srv.httpx.ConnectError("down")}, {"status": 500}, {"answer": {"ok": False, "error": "wrong-secret"}},
+    {"answer": ["not", "an", "object"]},
+])
+def test_sheet_failures_keep_records_waiting(token, monkeypatch, fake):
+    h = auth(token)
+    client.put("/api/ledger", headers=h, json=[record("s1", contact_id="")])
+    sheet_on(token)
+    fake_script(monkeypatch, **fake)
+    assert client.post("/api/sheets/send", headers=h).status_code == 502
+    state = client.get("/api/sheets", headers=h).json()
+    assert state["waiting"] == 1 and state["last_error"]
+
+
+def test_sheet_test_writes_nothing_and_send_needs_setup(token, monkeypatch):
+    h = auth(token)
+    assert client.post("/api/sheets/send", headers=h).status_code == 409
+    assert client.post("/api/sheets/test", headers=h).status_code == 409
+    sheet_on(token, enabled=False)
+    calls = fake_script(monkeypatch)
+    assert client.post("/api/sheets/test", headers=h).json() == {"ok": True}
+    assert calls[0][2]["action"] == "test" and calls[0][2]["records"] == []
+    assert client.post("/api/sheets/send", headers=h).status_code == 409    # switched off
