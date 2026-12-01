@@ -215,7 +215,7 @@ function cmdSave() {
     save(); syncBadges(); invalidatePlanner(); runDetector();
     added.forEach(cloudSaveExpense);
   }
-  cmd.message = t('{n} records saved.', { n: count });
+  cmd.message = t(count === 1 ? '1 record saved.' : '{n} records saved.', { n: count });
   cmdSpeak(cmd.message + ' ' + spoken);
   toast(t('Saved')); cmdDraw();
 }

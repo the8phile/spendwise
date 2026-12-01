@@ -1073,7 +1073,8 @@ var I18N = {
     'Enter a valid date.': 'Saisissez une date valide.',
     'Too long. Shorten it to 500 characters.': 'Trop long. Raccourcissez à 500 caractères.',
     'Figures changed. Check and save again.': 'Les montants ont changé. Vérifiez puis enregistrez à nouveau.',
-    'Note': 'Remarque'
+    'Note': 'Remarque',
+    '1 record saved.': '1 écriture enregistrée.'
   }
 };
 
