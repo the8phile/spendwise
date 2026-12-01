@@ -96,3 +96,56 @@ test('records: one new contact per new name, right entity and type', () => {
   assert.deepEqual([out.entries[6].product_key, out.entries[6].quantity], ['mini', 4]);
   assert.deepEqual(out.expenses, [{ name: 'Gift', amount: 40, date: '2026-12-01', cat: 'other', type: 'in', note: 'n' }]);
 });
+
+// ── Review findings: a stated total must never be recorded as more than was sold ──
+const total = (rows) => CMD.saving(rows).reduce((s, r) => s + r.packets, 0);
+
+test('named sales without a product take the product the total names', () => {
+  const rows = CMD.draft([a('sales_total', { packets: 40, product: 'max' }), a('sale', { person: 'Ana Bell', packets: 5 }),
+    a('sale', { person: 'Ben', packets: 2 })], ctx());
+  assert.deepEqual(pick(rows, 'product', 'packets', 'warn').map((r) => r.slice(0, 2)), [['max', 5], ['max', 2], ['max', 33]]);
+  assert.equal(total(rows), 40);
+});
+test('a total without a product counts named sales of every product', () => {
+  const rows = CMD.draft([a('sales_total', { packets: 40 }), a('sale', { person: 'Ana Bell', packets: 5, product: 'mini' }),
+    a('sale', { person: 'Ben', packets: 2, product: 'max' })], ctx());
+  assert.equal(total(rows), 40);
+  assert.deepEqual([rows[2].packets, rows[2].warn !== ''], [33, true]);
+});
+test('changing products on each row keeps the total', () => {
+  const rows = CMD.draft([a('sales_total', { packets: 40 }), a('sale', { person: 'Ana Bell', packets: 5 }),
+    a('sale', { person: 'Ben', packets: 2 })], ctx());
+  for (const r of rows) { CMD.edit(r, 'product', 'max'); CMD.check(rows, ctx()); }
+  assert.equal(total(rows), 40);
+  assert.deepEqual(pick(rows, 'packets'), [[5], [2], [33]]);
+});
+test('a grand total beside per-product totals is not counted again', () => {
+  const rows = CMD.draft([a('sales_total', { packets: 30 }), a('sales_total', { packets: 20, product: 'mini' }),
+    a('sales_total', { packets: 10, product: 'max' })], ctx());
+  assert.equal(total(rows), 30);
+});
+test('money stated with a total alone is kept', () => {
+  const [r] = CMD.draft([a('sales_total', { packets: 40, amount: 70000 })], ctx());
+  assert.deepEqual([r.amount, r.paid], [70000, 70000]);
+});
+test('a walk-in sale cannot owe money', () => {
+  const rows = CMD.draft([a('sale', { packets: 3, paid_state: 'none' }), a('sale', { packets: 3, paid_state: 'part', paid_amount: 1 })], ctx());
+  assert.deepEqual(pick(rows, 'error'), [['person'], ['person']]);
+  CMD.edit(rows[0], 'who', 'c-ana'); CMD.check(rows, ctx());
+  assert.equal(rows[0].error, '');
+});
+test('impossible and ancient dates become today, and are refused when typed', () => {
+  for (const date of ['2026-02-31', '0002-12-01', '1999-01-01']) {
+    assert.equal(CMD.draft([a('venture_income', { amount: 1, date })], ctx())[0].date, '2026-12-01', date);
+  }
+  const rows = CMD.draft([a('venture_income', { amount: 1 })], ctx());
+  for (const date of ['0002-12-01', '2027-01-01', '', '2026-02-31']) {
+    CMD.edit(rows[0], 'date', date); CMD.check(rows, ctx());
+    assert.equal(rows[0].error, 'date', date);
+  }
+});
+test('checking twice changes nothing', () => {
+  const rows = CMD.draft(forty, ctx()), once = JSON.stringify(rows);
+  CMD.check(rows, ctx());
+  assert.equal(JSON.stringify(rows), once);
+});

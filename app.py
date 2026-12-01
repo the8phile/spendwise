@@ -707,7 +707,7 @@ def transcribe(user: AiUser, file: Annotated[UploadFile, File()],
         raise HTTPException(429, "Transcription is busy, try again shortly")
     if r.status_code != 200:
         raise HTTPException(502, f"Transcription error ({r.status_code})")
-    return {"text": str(r.json().get("text", "")).strip()[:500]}
+    return {"text": str(r.json().get("text", "")).strip()[:2000]}
 
 
 # ── Local dev only ───────────────────────────────────────────────────────────

@@ -481,6 +481,12 @@ def test_transcribe_sends_audio_to_groq(listed, monkeypatch):
     assert sent["files"]["file"] == ("audio.webm", b"sound", "audio/webm")
 
 
+def test_transcribe_does_not_cut_a_long_command_short(listed, monkeypatch):
+    # The app refuses to send over 500 characters; a silent cut could turn 15000 into 15.
+    fake_groq(monkeypatch, body={"text": "x" * 900})
+    assert len(upload(listed).json()["text"]) == 900
+
+
 def test_transcribe_access_setup_and_input(token, listed, monkeypatch):
     assert upload(None).status_code == 401
     assert upload(token).status_code == 403

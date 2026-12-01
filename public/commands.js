@@ -19,6 +19,11 @@ var CMD = (function () {
   function norm(s) { return String(s || '').trim().replace(/\s+/g, ' ').toLowerCase(); }
   function num(v) { v = Number(v); return v > 0 && isFinite(v) ? v : 0; }
   function str(v, max) { return String(v == null ? '' : v).trim().slice(0, max); }
+  /* A real calendar day, not before 2000 and not after today. */
+  function dated(v, today) {
+    var d = /^\d{4}-\d{2}-\d{2}$/.test(v) && v >= '2000-01-01' && v <= today ? new Date(v + 'T00:00:00Z') : null;
+    return !!d && !isNaN(d) && d.getUTCDate() === Number(v.slice(8));
+  }
   function product(ctx, key) { return ctx.products.find(function (p) { return p.product_key === key; }); }
   function match(ctx, name) {
     var n = norm(name), c = n && ctx.contacts.find(function (x) { return norm(x.name) === n; });
@@ -34,13 +39,16 @@ var CMD = (function () {
       packets: spec.packets ? num(a.packets) : 0, amount: num(a.amount), amountSet: num(a.amount) > 0,
       paidState: ['full', 'none', 'part'].indexOf(a.paid_state) >= 0 ? a.paid_state : 'unsaid', paidAmount: num(a.paid_amount),
       category: !spec.category ? '' : cats.indexOf(a.category) >= 0 ? a.category : cats.indexOf('other') >= 0 ? 'other' : cats[0],
-      label: str(a.label, 80), date: /^\d{4}-\d{2}-\d{2}$/.test(date) && date <= ctx.today ? date : ctx.today, note: str(a.note, 200)
+      label: str(a.label, 80), date: dated(date, ctx.today) ? date : ctx.today, note: str(a.note, 200)
     };
   }
   function others(rows, r) {
-    return rows.filter(function (o) { return o !== r && o.kind === 'sale' && o.total === undefined && o.product === r.product; });
+    return rows.filter(function (o) {
+      return o !== r && o.kind === 'sale' && o.total === undefined && (r.anyProduct || o.product === r.product);
+    });
   }
-  /* Walk-in packets: the stated total minus the other sales of that product. */
+  /* Walk-in packets: the stated total minus the other sales it covers: those of its
+   * product, or all of them when the total named no product. */
   function remainder(rows, r) {
     return CM.round(others(rows, r).reduce(function (left, o) { return left - (o.packets || 0); }, r.total));
   }
@@ -50,11 +58,20 @@ var CMD = (function () {
       if (a && a.kind === 'sales_total') totals.push(a);
       else if (a && Object.prototype.hasOwnProperty.call(KINDS, a.kind)) rows.push(row(a, ctx));
     });
-    totals.forEach(function (a) {
-      var used = Array.from(new Set(rows.filter(function (r) { return r.kind === 'sale'; }).map(function (r) { return r.product; })));
-      var key = product(ctx, a.product) ? a.product : used.length === 1 ? used[0] : '';
-      var rest = row({ kind: 'sale', product: key, date: a.date }, ctx);
-      if (!product(ctx, a.product) && used.length === 1) rest.guessed = false;
+    // A grand total beside per-product totals would count the same packets twice.
+    var named = totals.filter(function (a) { return product(ctx, a.product); });
+    (named.length ? named : totals.slice(0, 1)).forEach(function (a) {
+      var any = !product(ctx, a.product);
+      var sales = rows.filter(function (r) { return r.kind === 'sale' && r.total === undefined; });
+      // Sales that named no product are part of the product the total names.
+      if (!any && named.length === 1) sales.forEach(function (r) { if (r.guessed) { r.product = a.product; r.guessed = false; } });
+      var used = Array.from(new Set(sales.map(function (r) { return r.product; })));
+      var sure = !any || (used.length === 1 && sales.every(function (r) { return !r.guessed; }));
+      var covered = sales.filter(function (r) { return any || r.product === a.product; });
+      var money = covered.length ? {} : { amount: a.amount, paid_state: a.paid_state, paid_amount: a.paid_amount };
+      var rest = row(Object.assign(money, { kind: 'sale', product: any ? (used.length === 1 ? used[0] : '') : a.product, date: a.date }), ctx);
+      rest.guessed = !sure;
+      rest.anyProduct = any;
       rest.total = num(a.packets);
       var taken = rows.some(function (r) { return r.total !== undefined && r.product === rest.product; });
       if (!taken && remainder(rows, rest) !== 0) rows.push(rest);
@@ -71,6 +88,8 @@ var CMD = (function () {
     if (r.who === '+' && !r.person) return 'person';
     if (spec.amount && !(r.amount > 0)) return 'amount';
     if (spec.paid && !(r.paid >= 0)) return 'paid';
+    if (spec.paid && !r.who && r.paid !== r.amount) return 'person';   // a debt needs someone to owe it
+    if (!dated(r.date, ctx.today)) return 'date';
     return '';
   }
   function check(rows, ctx) {
@@ -102,7 +121,8 @@ var CMD = (function () {
     if (field === 'amount') { r.amount = value; r.amountSet = true; return; }
     if (field === 'paid') { r.paidState = 'part'; r.paidAmount = value; return; }
     r[field] = value;
-    if (field === 'packets' || field === 'product') delete r.total;   // the owner's figure now
+    // The owner's figure now. A total that named no product still counts every product.
+    if (field === 'packets' || (field === 'product' && !r.anyProduct)) delete r.total;
     if (field === 'product') r.guessed = false;
   }
   function records(rows, ctx, newId) {
