@@ -122,6 +122,7 @@ CM_PAGES['chips-sale'] = function () {
   var d = cmData();
   var old = cmEditing = d.entries.find(function (e) { return e.offline_id === cmEditNext && e.entry_type === 'sale'; }) || null;
   cmEditNext = '';
+  if (old) document.getElementById('pt').innerHTML = t('Edit sale');
   var chosen = old ? old.contact_id : cmContactId;
   var people = d.contacts.slice().sort(function (a, b) { return a.name.localeCompare(b.name); });
   document.getElementById('cm-sale').innerHTML = cmHead(old ? t('Edit sale') : t('New sale'), 'chips') + '<div class="card cm-form">'
