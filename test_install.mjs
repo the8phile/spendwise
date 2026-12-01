@@ -60,11 +60,12 @@ test('FCFA amounts separate thousands with a comma, in both languages', () => {
 });
 
 const dashboard = html.slice(html.indexOf('id="p-dashboard"'), html.indexOf('id="p-expenses"'));
-test('the dashboard order: figures, spent today, Command, weekly chart, net worth card', () => {
-  const order = ['class="summary-strip"', 'id="mn-home"', "nav('command'", "nav('chips'", 'id="weekChart"', 'id="mn-card"', 'id="d-budgets"', 'id="d-recent"'];
+test('the dashboard order: figures, spent today, weekly chart, net worth card, ChipsMe', () => {
+  const order = ['class="summary-strip"', 'id="mn-home"', 'id="weekChart"', 'id="mn-card"', "nav('chips'", 'id="d-budgets"', 'id="d-recent"'];
   const at = order.map((part) => dashboard.indexOf(part));
   assert.ok(at.every((i, n) => i >= 0 && (n === 0 || i > at[n - 1])), JSON.stringify(at));
   assert.doesNotMatch(dashboard, /quick-row/);                     // the plus button covers those
+  assert.doesNotMatch(dashboard, /nav\('command'/);                 // Command lives on New sale
 });
 test('a phone shows the dashboard figures two in each row, never a sideways strip', () => {
   assert.doesNotMatch(html, /\.summary-strip[^{}\n]*\{[^}]*(overflow-x:auto|display:flex)/);
@@ -76,4 +77,10 @@ test('spent today and the net worth card are drawn in their own places', () => {
   new Function('document', 'mnCardHtml', 'mnTotals', 'mnTodayCard', 'translateDom', source + '; mnDashboard();')(
     { getElementById: (id) => boxes[id] }, () => 'CARD', () => ({}), () => 'TODAY', () => {});
   assert.deepEqual([boxes['mn-home'].innerHTML, boxes['mn-card'].innerHTML], ['TODAY', 'CARD']);
+});
+
+test('Command is offered on New sale, not while editing a sale, and its back arrow returns there', () => {
+  const sale = read('/chipsme-ui.js').split("CM_PAGES['chips-sale'] = ")[1].split('function cmFillAmount')[0];
+  assert.match(sale, /\(old \? '' : '<div class="set-list">' \+ cmRow\('ti-microphone', t\('Command'\), "nav\('command',null\)"\)/);
+  assert.match(read('/commands-ui.js'), /cmHead\(t\('Command'\), 'chips-sale'\)/);
 });

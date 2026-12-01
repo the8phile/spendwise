@@ -1345,6 +1345,7 @@ button,input,select,textarea{font-family:'Plus Jakarta Sans',sans-serif;transiti
 .notif-row .nr-title{font-weight:700;font-size:13.5px}
 .notif-row .nr-desc{font-size:12px;color:var(--text2);margin-top:2px}
 #mn-card .nw-card{margin:14px auto 0}
+#mn-card + .set-list{margin:14px 0 0}
 .quick-row{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px}
 .quick-btn{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 6px;border:none;border-radius:var(--r2);background:var(--bg2);box-shadow:var(--shadow);color:var(--text1);font:inherit;font-size:11.5px;font-weight:600;cursor:pointer}
 .quick-btn i{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18px;background:var(--bg3)}
@@ -2213,8 +2214,6 @@ function cloudRefreshViews() {
         </div>
       </div>
       <div id="mn-home"></div>
-      <div class="set-list"><button class="set-row" onclick="nav('command',null)"><span class="set-ico ico-purple"><i class="ti ti-microphone" aria-hidden="true"></i></span>Command<i class="ti ti-chevron-right" aria-hidden="true"></i></button></div>
-      <div class="set-list"><button class="set-row" onclick="nav('chips',null)"><span class="set-ico ico-yellow"><i class="ti ti-package" aria-hidden="true"></i></span>ChipsMe<i class="ti ti-chevron-right" aria-hidden="true"></i></button></div>
       <div class="g21">
         <div>
           <div class="card">
@@ -2222,6 +2221,7 @@ function cloudRefreshViews() {
             <div class="chart-wrap" style="height:170px"><canvas id="weekChart"></canvas></div>
           </div>
           <div id="mn-card"></div>
+          <div class="set-list"><button class="set-row" onclick="nav('chips',null)"><span class="set-ico ico-yellow"><i class="ti ti-package" aria-hidden="true"></i></span>ChipsMe<i class="ti ti-chevron-right" aria-hidden="true"></i></button></div>
         </div>
         <div class="card">
           <div class="card-head"><div><div class="card-title">Budget Overview</div><div class="card-sub">Monthly usage</div></div><span class="chip chip-green" id="d-bud-chip">● On track</span></div>

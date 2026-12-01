@@ -105,7 +105,7 @@ function cmdUpdate() {
 function cmdDraw() {
   if (!cmdActive()) return;
   cmdMine();
-  var box = document.getElementById('cmd-box'), why = cmdWhyNot(), head = cmHead(t('Command'), 'dashboard');
+  var box = document.getElementById('cmd-box'), why = cmdWhyNot(), head = cmHead(t('Command'), 'chips-sale');
   if (why) {
     box.innerHTML = head + '<div class="card" style="margin-bottom:12px">' + why + '</div><div class="set-list">'
       + cmRow('ti-package', 'ChipsMe', "nav('chips',null)") + cmRow('ti-wallet', t('Overview'), "nav('money',null)")

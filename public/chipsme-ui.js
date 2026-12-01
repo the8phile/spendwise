@@ -181,7 +181,10 @@ CM_PAGES['chips-sale'] = function () {
   // An old sale may name a product that is not in the list; it stays selectable.
   if (old && !cmProduct(old.product_key)) products.push({ product_key: old.product_key, name: escHtml(old.product_key || '?') });
   var people = d.contacts.slice().sort(function (a, b) { return a.name.localeCompare(b.name); });
-  document.getElementById('cm-sale').innerHTML = cmHead(old ? t('Edit sale') : t('New sale'), 'chips') + '<div class="card cm-form">'
+  document.getElementById('cm-sale').innerHTML = cmHead(old ? t('Edit sale') : t('New sale'), 'chips')
+    // A sale, or anything else, can be typed or spoken instead.
+    + (old ? '' : '<div class="set-list">' + cmRow('ti-microphone', t('Command'), "nav('command',null)") + '</div>')
+    + '<div class="card cm-form">'
     + '<label class="f-label" for="cm-who">' + t('Customer or seller') + '</label><select class="f-select" id="cm-who" onchange="document.getElementById(\'cm-newwrap\').style.display=this.value?\'none\':\'\'">'
     + '<option value="">' + t('New person…') + '</option>'
     + people.map(function (c) { return '<option translate="no" value="' + escHtml(c.contact_id) + '"' + (c.contact_id === chosen ? ' selected' : '') + '>' + c.name + '</option>'; }).join('') + '</select>'
