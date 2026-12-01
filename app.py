@@ -23,6 +23,8 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.pool import StaticPool
 
+from sheet_tables import TAB_NAMES, build_tables
+
 PBKDF2_ITERATIONS = 600_000
 RECEIPT_MODEL = "claude-opus-5-5"
 COMMAND_MODEL = "claude-haiku-5-5"
@@ -105,9 +107,6 @@ SCHEMA = [
         paid DOUBLE PRECISION, unit_profit DOUBLE PRECISION, contact_id TEXT, note TEXT,
         date TEXT, import_id TEXT, deleted INTEGER DEFAULT 0, updated_at TEXT NOT NULL,
         PRIMARY KEY (user_id, offline_id))""",
-    """CREATE TABLE IF NOT EXISTS sheet_sent (
-        user_id TEXT NOT NULL, record_id TEXT NOT NULL, sent_at TEXT NOT NULL,
-        PRIMARY KEY (user_id, record_id))""",
 ]
 
 engine = make_engine(db_url())
@@ -716,30 +715,15 @@ def transcribe(user: AiUser, file: Annotated[UploadFile, File()],
 
 
 # ── Google Sheets ────────────────────────────────────────────────────────────
-# New ChipsMe sales and payments go to the owner's Apps Script web app, which
-# places them in the sheet and skips any it already holds.
+# The owner's Apps Script web app receives every table at once and rewrites the
+# tabs it created, so edits and deletions show without tracking single records.
 
 SHEET_URL = re.compile(r"https://script\.google\.com/macros/s/[A-Za-z0-9_-]{20,200}/exec")
 SHEET_REPLY_HOST = "script.googleusercontent.com"
-SHEET_BATCH = 100
-PRODUCT_NAMES = {"mini": "ChipsMe Mini", "max": "ChipsMe Max", "peanut": "Peanut", "mata": "Mata chips"}
-
-WAITING = text("""
-    SELECT l.offline_id, l.entry_type, l.date, l.product_key, l.quantity, l.amount, l.paid, l.unit_profit,
-           c.name AS person, p.name AS product
-    FROM ledger_entries l
-    LEFT JOIN contacts c ON c.user_id = l.user_id AND c.contact_id = l.contact_id
-    LEFT JOIN products p ON p.user_id = l.user_id AND p.product_key = l.product_key
-    LEFT JOIN sheet_sent s ON s.user_id = l.user_id AND s.record_id = l.offline_id
-    WHERE l.user_id = :u AND l.entity = 'chipsme' AND l.entry_type IN ('sale', 'payment')
-      AND l.deleted = 0 AND COALESCE(l.import_id, '') = '' AND l.date >= :since AND s.record_id IS NULL
-      AND (COALESCE(l.contact_id, '') = '' OR c.contact_id IS NOT NULL)
-    ORDER BY l.date, l.offline_id""")
 
 
 class SheetsIn(BaseModel):
     url: str = Field("", max_length=300)
-    since: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
     enabled: bool = False
 
     @model_validator(mode="after")
@@ -751,6 +735,10 @@ class SheetsIn(BaseModel):
         return self
 
 
+class SendIn(BaseModel):
+    force: bool = False
+
+
 def lock_sheets(conn, user_id: str) -> None:
     """Takes the row lock before reading, so a save and a send cannot undo each other."""
     conn.execute(text("UPDATE prefs SET updated_at = updated_at WHERE user_id = :u AND key = 'sheets'"),
@@ -760,7 +748,7 @@ def lock_sheets(conn, user_id: str) -> None:
 def load_sheets(conn, user_id: str) -> dict:
     raw = conn.execute(text("SELECT value FROM prefs WHERE user_id = :u AND key = 'sheets'"),
                        {"u": user_id}).scalar()
-    empty = {"url": "", "secret": "", "since": "", "enabled": False, "last_sent_at": "", "last_error": ""}
+    empty = {"url": "", "secret": "", "enabled": False, "last_sent_at": "", "last_error": "", "sent_hash": ""}
     return {**empty, **(json.loads(raw) if raw else {})}
 
 
@@ -771,10 +759,20 @@ def save_sheets(conn, user_id: str, state: dict) -> None:
         {"u": user_id, "v": json.dumps(state), "t": now()})
 
 
-def waiting_records(conn, user_id: str, state: dict) -> list:
-    if not state["since"]:
+def account_tables(conn, user_id: str) -> list:
+    """The tables for this account; none when it has no ChipsMe record, so a sheet is never blanked."""
+    def rows(sql):
+        return [dict(r) for r in conn.execute(text(sql), {"u": user_id}).mappings()]
+    entries = rows("SELECT * FROM ledger_entries WHERE user_id = :u AND deleted = 0 "
+                   "AND COALESCE(entity, '') IN ('', 'chipsme')")
+    if not entries:
         return []
-    return conn.execute(WAITING, {"u": user_id, "since": state["since"]}).mappings().all()
+    return build_tables(rows("SELECT * FROM products WHERE user_id = :u AND deleted = 0"),
+                        rows("SELECT * FROM contacts WHERE user_id = :u"), entries)
+
+
+def fingerprint(tables: list) -> str:
+    return sha256_hex(json.dumps(tables, sort_keys=True))
 
 
 def sheet_answer(user_id: str) -> dict:
@@ -786,7 +784,9 @@ def sheet_answer(user_id: str) -> dict:
                               "ON CONFLICT (user_id, key) DO NOTHING"),
                          {"u": user_id, "v": json.dumps({**state, "secret": secrets.token_urlsafe(32)}), "t": now()})
             state = load_sheets(conn, user_id)
-        return {**state, "waiting": len(waiting_records(conn, user_id, state))}
+        tables = account_tables(conn, user_id) if state["url"] else []
+    out = {k: state[k] for k in ("url", "secret", "enabled", "last_sent_at", "last_error")}
+    return {**out, "changed": bool(tables) and fingerprint(tables) != state["sent_hash"]}
 
 
 @app.get("/api/sheets")
@@ -801,24 +801,12 @@ def sheets_put(body: SheetsIn, user: User):
         lock_sheets(conn, user["id"])
         state = load_sheets(conn, user["id"])
         moved = body.url != state["url"]
-        if moved:
-            # Another sheet (or a new deployment): send again; the script skips rows it has.
-            conn.execute(text("DELETE FROM sheet_sent WHERE user_id = :u"), {"u": user["id"]})
-            state["last_sent_at"] = state["last_error"] = ""
         state.update(body.model_dump())
         if moved:
-            state["enabled"] = False   # test the new address and check the date before anything is sent
+            # Test the new address before anything is written to it.
+            state.update(enabled=False, last_sent_at="", last_error="", sent_hash="")
         save_sheets(conn, user["id"], state)
     return sheet_answer(user["id"])
-
-
-def sheet_record(row) -> dict:
-    quantity = row["quantity"] or 0
-    product = html.unescape(row["product"] or "") or PRODUCT_NAMES.get(row["product_key"], row["product_key"] or "")
-    return {"id": row["offline_id"], "type": row["entry_type"], "date": row["date"],
-            "name": html.unescape(row["person"] or "") or "Walk-in", "product": product, "packets": quantity,
-            "amount": row["amount"] or 0, "paid": row["paid"] or 0,
-            "gain": round(quantity * (row["unit_profit"] or 0), 2)}
 
 
 def call_script(url: str, payload: dict) -> dict:
@@ -843,51 +831,66 @@ def call_script(url: str, payload: dict) -> dict:
     return data
 
 
-@app.post("/api/sheets/test")
-def sheets_test(user: User):
-    state = sheet_answer(user["id"])
-    if not state["url"]:
-        raise HTTPException(409, "Add the web app address first")
-    call_script(state["url"], {"secret": state["secret"], "action": "test", "records": []})
-    return {"ok": True}
-
-
-def note_result(user_id: str, url: str, error: str, accepted: list) -> None:
+def note_result(user_id: str, url: str, error: str, **changes) -> None:
     with engine.begin() as conn:
         lock_sheets(conn, user_id)
         state = load_sheets(conn, user_id)
         if state["url"] != url:   # changed while sending: what happened belongs to the old sheet
             return
-        for record_id in accepted:
-            conn.execute(text("INSERT INTO sheet_sent (user_id, record_id, sent_at) VALUES (:u, :r, :t) "
-                              "ON CONFLICT (user_id, record_id) DO NOTHING"),
-                         {"u": user_id, "r": record_id, "t": now()})
-        state["last_error"] = error
-        if not error:
-            state["last_sent_at"] = now()
+        state.update(changes, last_error=error)
         save_sheets(conn, user_id, state)
 
 
+def tell_script(user_id: str, state: dict, payload: dict, **changes) -> None:
+    """Calls the script and records the outcome."""
+    try:
+        call_script(state["url"], {"secret": state["secret"], **payload})
+    except HTTPException as e:
+        note_result(user_id, state["url"], e.detail)
+        raise
+    note_result(user_id, state["url"], "", **changes)
+
+
+def saved_address(user_id: str) -> dict:
+    state = sheet_answer(user_id)
+    if not state["url"]:
+        raise HTTPException(409, "Add the web app address first")
+    return state
+
+
+@app.post("/api/sheets/test")
+def sheets_test(user: User):
+    state = saved_address(user["id"])
+    call_script(state["url"], {"secret": state["secret"], "action": "test",
+                               "tables": [{"name": n} for n in TAB_NAMES]})
+    return {"ok": True}
+
+
 @app.post("/api/sheets/send")
-def sheets_send(user: User):
+def sheets_send(user: User, body: SendIn | None = None):
     with engine.connect() as conn:
         state = load_sheets(conn, user["id"])
         if not state["enabled"] or not state["url"]:
             raise HTTPException(409, "Sheet sync is off")
-        rows = waiting_records(conn, user["id"], state)
-    batch = [sheet_record(r) for r in rows[:SHEET_BATCH]]
-    if not batch:
-        return {"sent": 0, "waiting": 0}
-    try:
-        data = call_script(state["url"], {"secret": state["secret"], "action": "send", "records": batch})
-    except HTTPException as e:
-        note_result(user["id"], state["url"], e.detail, [])
-        raise
-    asked = {r["id"] for r in batch}
-    listed = data.get("accepted")
-    accepted = sorted(asked & {i for i in listed if isinstance(i, str)}) if isinstance(listed, list) else []
-    note_result(user["id"], state["url"], "", accepted)
-    return {"sent": len(accepted), "waiting": len(rows) - len(accepted)}
+        built = now()   # before reading: the script ignores a send older than one it wrote
+        tables = account_tables(conn, user["id"])
+    if not tables:
+        return {"sent": False, "empty": True}
+    mark = fingerprint(tables)
+    if mark == state["sent_hash"] and not (body and body.force):
+        return {"sent": False, "empty": False}
+    tell_script(user["id"], state, {"action": "mirror", "built": built, "tables": tables},
+                sent_hash=mark, last_sent_at=now())
+    return {"sent": True, "empty": False}
+
+
+@app.post("/api/sheets/clear")
+def sheets_clear(user: User):
+    state = saved_address(user["id"])
+    # Switch off first, so no automatic send refills the tabs.
+    note_result(user["id"], state["url"], "", enabled=False, sent_hash="", last_sent_at="")
+    tell_script(user["id"], state, {"action": "clear", "built": now()})
+    return {"ok": True}
 
 
 # ── Local dev only ───────────────────────────────────────────────────────────
