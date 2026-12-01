@@ -95,3 +95,13 @@ test('import escapes names and rejects bad files', () => {
   assert.throws(() => CM.buildImport({ ...file, debts: [{ contact_key: 'nobody', amount: 1 }] }, {}, 'i', esc));
   assert.throws(() => CM.buildImport({ ...file, debts: [{ contact_key: 'ana', amount: -1 }] }, {}, 'i', esc));
 });
+
+// The sheet tables (sheet_tables.py) must agree with these figures.
+test('shared sheet cases give the same figures as the server', () => {
+  const cases = JSON.parse(readFileSync(new URL('./test_sheet_cases.json', import.meta.url), 'utf8'));
+  const products = CM.withDefaults(cases.products), x = cases.expected;
+  for (const [key, qty] of Object.entries(x.stock)) assert.equal(CM.stock(cases.entries, key), qty, key);
+  assert.equal(CM.cash(cases.entries), x.cash);
+  assert.equal(CM.totalOwed(cases.entries), x.owed);
+  assert.equal(CM.capital(products, cases.entries), x.capital);
+});

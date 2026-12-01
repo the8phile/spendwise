@@ -1,0 +1,25 @@
+{
+  "products": [{ "product_key": "mini", "name": "ChipsMe Mini", "price": 1000, "unit_profit": 100 }],
+  "contacts": [
+    { "contact_id": "c1", "name": "Ana", "kind": "customer", "deleted": 0 },
+    { "contact_id": "c2", "name": "Ben &amp; Co", "kind": "seller", "deleted": 0 }
+  ],
+  "entries": [
+    { "offline_id": "e01", "entity": "chipsme", "entry_type": "opening_cash", "product_key": "", "quantity": 0, "amount": 100, "paid": 0, "unit_profit": 0, "contact_id": "", "note": "", "date": "2026-01-01", "import_id": "" },
+    { "offline_id": "e02", "entity": "chipsme", "entry_type": "opening_cash", "product_key": "", "quantity": 0, "amount": 500, "paid": 0, "unit_profit": 0, "contact_id": "", "note": "", "date": "2026-01-02", "import_id": "" },
+    { "offline_id": "e03", "entity": "chipsme", "entry_type": "opening_stock", "product_key": "mini", "quantity": 10, "amount": 0, "paid": 0, "unit_profit": 0, "contact_id": "", "note": "", "date": "2026-01-02", "import_id": "" },
+    { "offline_id": "e04", "entity": "chipsme", "entry_type": "opening_stock", "product_key": "max", "quantity": 0, "amount": 0, "paid": 0, "unit_profit": 0, "contact_id": "", "note": "", "date": "2026-01-02", "import_id": "" },
+    { "offline_id": "e05", "entity": "chipsme", "entry_type": "opening_stock", "product_key": "peanut", "quantity": 0, "amount": 0, "paid": 0, "unit_profit": 0, "contact_id": "", "note": "", "date": "2026-01-02", "import_id": "" },
+    { "offline_id": "e06", "entity": "chipsme", "entry_type": "opening_stock", "product_key": "mata", "quantity": 0, "amount": 0, "paid": 0, "unit_profit": 0, "contact_id": "", "note": "", "date": "2026-01-02", "import_id": "" },
+    { "offline_id": "e07", "entity": "chipsme", "entry_type": "restock", "product_key": "mini", "quantity": 5, "amount": 0, "paid": 0, "unit_profit": 0, "contact_id": "", "note": "", "date": "2026-01-03", "import_id": "" },
+    { "offline_id": "e08", "entity": "chipsme", "entry_type": "sale", "product_key": "mini", "quantity": 4, "amount": 4000, "paid": 1000, "unit_profit": 100, "contact_id": "c1", "note": "", "date": "2026-01-05", "import_id": "" },
+    { "offline_id": "e09", "entity": "chipsme", "entry_type": "sale", "product_key": "max", "quantity": 1, "amount": 2000, "paid": 2500, "unit_profit": 250, "contact_id": "c2", "note": "", "date": "2026-02-01", "import_id": "" },
+    { "offline_id": "e10", "entity": "chipsme", "entry_type": "payment", "product_key": "", "quantity": 0, "amount": 800, "paid": 0, "unit_profit": 0, "contact_id": "c1", "note": "", "date": "2026-02-03", "import_id": "" },
+    { "offline_id": "e11", "entity": "chipsme", "entry_type": "sale", "product_key": "mini", "quantity": 3, "amount": 3000, "paid": 3000, "unit_profit": 100, "contact_id": "c1", "note": "", "date": "2025-12-20", "import_id": "imp" },
+    { "offline_id": "e12", "entity": "chipsme", "entry_type": "opening_debt", "product_key": "", "quantity": 0, "amount": 700, "paid": 0, "unit_profit": 0, "contact_id": "c2", "note": "", "date": "", "import_id": "imp" },
+    { "offline_id": "e13", "entity": "chipsme", "entry_type": "loss", "product_key": "mini", "quantity": 1, "amount": 1000, "paid": 0, "unit_profit": 0, "contact_id": "", "note": "", "date": "2026-02-04", "import_id": "" },
+    { "offline_id": "e14", "entity": "chipsme", "entry_type": "expense", "product_key": "", "quantity": 0, "amount": 300, "paid": 0, "unit_profit": 0, "contact_id": "", "note": "", "date": "2026-02-05", "import_id": "" },
+    { "offline_id": "e15", "entity": "chipsme", "entry_type": "capital_in", "product_key": "", "quantity": 0, "amount": 200, "paid": 0, "unit_profit": 0, "contact_id": "", "note": "", "date": "2026-01-04", "import_id": "" }
+  ],
+  "expected": { "stock": { "mini": 10, "max": -1, "peanut": 0, "mata": 0 }, "cash": 4700, "owed": 2400, "capital": 17100 }
+}
