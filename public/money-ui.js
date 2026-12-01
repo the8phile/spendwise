@@ -116,10 +116,13 @@ var MN_WAVES = '<svg width="22" height="26" viewBox="0 0 22 26" fill="none" stro
 var MN_CITY = '<svg class="nw-city" viewBox="0 0 460 180" preserveAspectRatio="xMidYMax slice" aria-hidden="true">'
   + '<path fill="#021c0d" fill-opacity=".32" d="M0 180V132h22v-26h18v40h14V92h12V78h8v14h10v54h20v-36h26v24h16V64h6V46h4v18h8v82h18v-48h24v30h14V84h30v62h12v-40h18V58h10V34h3v24h11v70h16v-30h26v44h14V76h24v50h18v-22h22v76z"/>'
   + '<path fill="#021c0d" fill-opacity=".45" d="M0 180v-24h34v-16h24v22h30v-30h18v30h40v-18h22v24h38v-34h28v26h34v-14h20v20h42v-28h24v22h36v-18h30v20h20v18z"/></svg>';
+/* What a month (YYYY-MM) earned, from the same records the screens use. */
+function mnMonth(month) {
+  return MN.monthEarnings(mnRows(), expenses, month, CM.profit(cmData().entries, month + '-01', month + '-31').profit);
+}
 /* A bank-card view of the net worth with this month's earnings. link opens the overview. */
 function mnCardHtml(x, link) {
-  var d = cmData(), month = today().slice(0, 7), hide = mnHidden();
-  var earned = MN.monthEarnings(mnRows(), expenses, month, CM.profit(d.entries, month + '-01', month + '-31').profit);
+  var earned = mnMonth(today().slice(0, 7)), hide = mnHidden();
   var percent = MN.growth(x.net, earned.total), down = earned.total < 0;
   function shown(text) { return hide ? '••••••' : text; }
   var change = (down ? '▼ ' : '▲ +') + shown(cmMoneyText(earned.total))
