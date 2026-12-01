@@ -109,6 +109,13 @@ function mnToggleHidden() {
   if (document.querySelector('#p-money.active')) CM_PAGES.money(); else mnDashboard();
   translateDom(document.querySelector('.page.active'));
 }
+/* The card's drawings: a gold chip, the contactless sign and a city skyline. */
+var MN_CHIP = '<svg width="42" height="32" viewBox="0 0 42 32" aria-hidden="true"><rect width="42" height="32" rx="6" fill="#e3c26a"/><rect x="1" y="1" width="40" height="15" rx="5" fill="#f4dc95"/>'
+  + '<path d="M0 11h13c3 0 4 2 4 5s-1 5-4 5H0M42 11H29c-3 0-4 2-4 5s1 5 4 5h13M17 16h8M21 0v8c0 2-1 3-4 3M21 32v-8c0-2 1-3 4-3" fill="none" stroke="#8a6d25" stroke-width="1.2"/></svg>';
+var MN_WAVES = '<svg width="22" height="26" viewBox="0 0 22 26" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3 9c2 2.5 2 5.5 0 8M8 6c3.600 4 3.600 10 0 14M13 3c5.400 5.500 5.400 14.500 0 20M18 1c7 7 7 17 0 24"/></svg>';
+var MN_CITY = '<svg class="nw-city" viewBox="0 0 460 180" preserveAspectRatio="xMidYMax slice" aria-hidden="true">'
+  + '<path fill="#021c0d" fill-opacity=".32" d="M0 180V132h22v-26h18v40h14V92h12V78h8v14h10v54h20v-36h26v24h16V64h6V46h4v18h8v82h18v-48h24v30h14V84h30v62h12v-40h18V58h10V34h3v24h11v70h16v-30h26v44h14V76h24v50h18v-22h22v76z"/>'
+  + '<path fill="#021c0d" fill-opacity=".45" d="M0 180v-24h34v-16h24v22h30v-30h18v30h40v-18h22v24h38v-34h28v26h34v-14h20v20h42v-28h24v22h36v-18h30v20h20v18z"/></svg>';
 /* A bank-card view of the net worth with this month's earnings. link opens the overview. */
 function mnCardHtml(x, link) {
   var d = cmData(), month = today().slice(0, 7), hide = mnHidden();
@@ -118,13 +125,17 @@ function mnCardHtml(x, link) {
   var change = (down ? '▼ ' : '▲ +') + shown(cmMoneyText(earned.total))
     + (percent === null || hide ? '' : ' (' + (percent > 0 ? '+' : '') + percent.toLocaleString(appLocale()) + '%)');
   var amount = '<span class="nw-amount">' + shown(cmMoneyText(x.net)) + '</span>';
-  return '<div class="nw-card"><div class="nw-mini" aria-hidden="true"><b translate="no">SpendWise</b><span translate="no">•••• ••••</span></div>'
+  var holder = (typeof USER_PROFILE !== 'undefined' && USER_PROFILE.name) || '';   // stored HTML-escaped
+  return '<div class="nw-card">' + MN_CITY
     + '<div class="nw-top"><span class="nw-label">' + t('Total net worth') + '</span>'
-    + '<button class="nw-eye" onclick="mnToggleHidden()" aria-pressed="' + hide + '" aria-label="' + (hide ? t('Show amounts') : t('Hide amounts')) + '"><i class="ti ' + (hide ? 'ti-eye-off' : 'ti-eye') + '" aria-hidden="true"></i></button></div>'
+    + '<button class="nw-eye" onclick="mnToggleHidden()" aria-pressed="' + hide + '" aria-label="' + (hide ? t('Show amounts') : t('Hide amounts')) + '"><i class="ti ' + (hide ? 'ti-eye-off' : 'ti-eye') + '" aria-hidden="true"></i></button>'
+    + '<b class="nw-brand" translate="no">SpendWise</b></div>'
+    + '<div class="nw-chips">' + MN_CHIP + MN_WAVES + '</div>'
     + (link ? '<button class="nw-open" onclick="nav(\'money\',null)" title="' + t('Open overview') + '">' + amount + '</button>' : amount)
     + '<div class="nw-change' + (down ? ' down' : '') + '"><span translate="no">' + change + '</span> ' + t('this month') + '</div>'
     + (earned.cashback ? '<div class="nw-cash">' + t('Savings cashback: {day} last day, {month} this month',
         { day: shown('+' + mnExact(earned.lastCashback)), month: shown('+' + mnExact(earned.cashback)) }) + '</div>' : '')
+    + '<div class="nw-foot" translate="no"><span class="nw-holder">' + holder + '</span><span class="nw-digits" aria-hidden="true">•••• ••••</span></div>'
     + '</div>';
 }
 

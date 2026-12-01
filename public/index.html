@@ -1289,23 +1289,26 @@ button,input,select,textarea{font-family:'Plus Jakarta Sans',sans-serif;transiti
 .sub-head-title{font-size:15px;font-weight:700}
 .group-title{font-size:12.5px;font-weight:600;color:var(--text3);margin:4px 4px 8px}
 .set-list{background:var(--bg2);border-radius:var(--r2);box-shadow:var(--shadow);padding:6px 0;margin-bottom:16px}
-/* Net worth shown as a bank card; its colours are the same in light and dark themes. */
-.nw-card{position:relative;overflow:hidden;isolation:isolate;border-radius:22px;padding:20px 22px;margin-bottom:16px;color:#fff;
-  background:radial-gradient(120% 140% at 100% 0,#1c9a68 0,transparent 55%),linear-gradient(135deg,#06281d 0%,#0c4a33 55%,#11694a 100%);box-shadow:0 12px 28px rgba(6,40,29,.35)}
-.nw-card::before,.nw-card::after{content:'';position:absolute;z-index:-1;border-radius:50%;border:1px solid rgba(255,255,255,.09);width:260px;height:260px;left:-90px;bottom:-170px}
-.nw-card::after{width:340px;height:340px;left:-120px;bottom:-230px}
-.nw-mini{position:absolute;z-index:-1;right:-14px;top:18px;bottom:18px;width:40%;max-width:190px;border-radius:16px;transform:rotate(-4deg);
-  background:linear-gradient(160deg,rgba(255,255,255,.17),rgba(255,255,255,.03));border:1px solid rgba(255,255,255,.16);
-  display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;padding:12px 24px 12px 12px;font-size:12px;color:rgba(255,255,255,.55);letter-spacing:.04em}
-.nw-top{display:flex;align-items:center;gap:10px}
-.nw-label{font-size:13px;font-weight:600;opacity:.85}
-.nw-eye,.nw-open{background:none;border:0;color:inherit;cursor:pointer;font:inherit;padding:0}
-.nw-eye{font-size:19px;padding:6px;opacity:.85}
+/* Net worth shown as a physical bank card; its colours are the same in light and dark themes. */
+.nw-card{position:relative;overflow:hidden;isolation:isolate;display:flex;flex-direction:column;max-width:460px;min-height:262px;margin:0 auto 18px;padding:18px 20px 16px;border-radius:18px;color:#fff;
+  background:radial-gradient(110% 120% at 85% 0,#35b556 0,transparent 55%),linear-gradient(135deg,#052e16 0%,#0b5a2a 52%,#168a3d 100%);
+  border:1px solid rgba(255,255,255,.14);box-shadow:0 18px 34px rgba(5,46,22,.38),0 3px 8px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.18);text-shadow:0 1px 2px rgba(0,0,0,.35)}
+.nw-card::after{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(115deg,transparent 38%,rgba(255,255,255,.11) 48%,transparent 58%)}
+.nw-city{position:absolute;z-index:-1;left:0;right:0;bottom:0;width:100%;height:68%;pointer-events:none}
+.nw-top{display:flex;align-items:center;gap:8px}
+.nw-brand{margin-left:auto;font-family:Georgia,'Times New Roman',serif;font-size:19px;font-weight:700;white-space:nowrap}
+.nw-label{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;opacity:.88}
+.nw-eye,.nw-open{background:none;border:0;color:inherit;cursor:pointer;font:inherit;padding:0;text-shadow:inherit}
+.nw-eye{font-size:18px;padding:4px;opacity:.9}
 .nw-open{display:block;text-align:left}
-.nw-amount{display:block;font-size:clamp(26px,8vw,34px);font-weight:800;letter-spacing:-1px;line-height:1.15;margin:4px 0 8px;font-variant-numeric:tabular-nums}
-.nw-change{font-size:13px;font-weight:600;color:#b9f6d4}
-.nw-change.down{color:#ffc1bb}
-.nw-cash{font-size:12px;margin-top:6px;color:rgba(255,255,255,.82)}
+.nw-chips{display:flex;align-items:center;gap:12px;margin:12px 0 2px}
+.nw-amount{display:block;font-size:clamp(26px,8vw,34px);font-weight:800;letter-spacing:-.5px;line-height:1.15;margin:4px 0 6px;font-variant-numeric:tabular-nums}
+.nw-change{font-size:13px;font-weight:700;color:#c9ffdd}
+.nw-change.down{color:#ffd0cb}
+.nw-cash{font-size:11.5px;margin-top:4px;color:rgba(255,255,255,.88)}
+.nw-foot{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-top:auto;padding-top:12px;font-family:'Courier New',monospace;font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.nw-holder{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nw-digits{white-space:nowrap;opacity:.9}
 .set-row{display:flex;align-items:center;gap:12px;width:100%;padding:12px 16px;background:none;border:none;color:var(--text1);font:inherit;font-size:14px;font-weight:600;text-align:left;cursor:pointer}
 .set-row + .set-row{border-top:1px solid var(--border)}
 .set-row .set-val{margin-left:auto;color:var(--text3);font-size:13px;font-weight:500}
