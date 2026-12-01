@@ -5,3 +5,4 @@ anthropic>=2.14
 httpx
 pytest
 uvicorn
+python-multipart

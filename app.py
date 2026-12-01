@@ -14,7 +14,8 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 import anthropic
-from fastapi import Body, Depends, FastAPI, Header, HTTPException, Response
+import httpx
+from fastapi import Body, Depends, FastAPI, File, Form, HTTPException, Header, Response, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import IntegrityError
@@ -675,6 +676,38 @@ def ai_command(body: CommandIn, user: AiUser):
     if not os.environ.get("ANTHROPIC_API_KEY"):
         raise HTTPException(503, "Commands are not configured")
     return ask_claude(read_command, body, "Command reader")
+
+
+GROQ_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
+MAX_AUDIO_BYTES = 4_000_000   # Vercel rejects request bodies above 4.5 MB
+AUDIO_TYPES = {"audio/webm": "webm", "audio/mp4": "mp4", "audio/m4a": "m4a", "audio/x-m4a": "m4a",
+               "audio/wav": "wav", "audio/x-wav": "wav", "audio/ogg": "ogg"}
+
+
+@app.post("/api/voice/transcribe")
+def transcribe(user: AiUser, file: Annotated[UploadFile, File()],
+               language: Annotated[Literal["en", "fr"], Form()] = "en"):
+    key = os.environ.get("GROQ_API_KEY")
+    if not key:
+        raise HTTPException(503, "Voice transcription is not configured")
+    ctype = (file.content_type or "").split(";")[0].strip().lower()
+    audio = file.file.read(MAX_AUDIO_BYTES + 1)
+    if len(audio) > MAX_AUDIO_BYTES:
+        raise HTTPException(422, "Recording too long")
+    if not audio or ctype not in AUDIO_TYPES:
+        raise HTTPException(422, "Not a supported recording")
+    try:
+        r = httpx.post(GROQ_URL, headers={"Authorization": f"Bearer {key}"}, timeout=30.0,
+                       files={"file": (f"audio.{AUDIO_TYPES[ctype]}", audio, ctype)},
+                       data={"model": "whisper-large-v3-turbo", "language": language,
+                             "response_format": "json"})
+    except httpx.HTTPError:
+        raise HTTPException(502, "Could not reach the transcription service") from None
+    if r.status_code == 429:
+        raise HTTPException(429, "Transcription is busy, try again shortly")
+    if r.status_code != 200:
+        raise HTTPException(502, f"Transcription error ({r.status_code})")
+    return {"text": str(r.json().get("text", "")).strip()[:500]}
 
 
 # ── Local dev only ───────────────────────────────────────────────────────────

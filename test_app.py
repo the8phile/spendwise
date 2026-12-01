@@ -448,3 +448,57 @@ def test_command_not_understood_is_422(listed, monkeypatch, stop_reason):
 def test_command_provider_unreachable_is_502(listed, monkeypatch):
     fake_claude(monkeypatch, error=srv.anthropic.APIConnectionError(request=None))
     assert client.post("/api/ai/command", headers=auth(listed), json=COMMAND).status_code == 502
+
+
+# ── Voice ────────────────────────────────────────────────────────────────────
+
+def upload(token, data=b"sound", ctype="audio/webm;codecs=opus", language="fr"):
+    return client.post("/api/voice/transcribe", headers=auth(token) if token else {},
+                       files={"file": ("clip", data, ctype)}, data={"language": language})
+
+
+def fake_groq(monkeypatch, status=200, body=None, error=None):
+    sent = {}
+
+    def post(url, **kwargs):
+        sent.update(kwargs, url=url)
+        if error:
+            raise error
+        return SimpleNamespace(status_code=status, json=lambda: body or {"text": "  bonjour  "})
+
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(srv.httpx, "post", post)
+    return sent
+
+
+def test_transcribe_sends_audio_to_groq(listed, monkeypatch):
+    sent = fake_groq(monkeypatch)
+    r = upload(listed)
+    assert r.status_code == 200 and r.json() == {"text": "bonjour"}
+    assert sent["url"] == "https://api.groq.com/openai/v1/audio/transcriptions"
+    assert sent["headers"]["Authorization"] == "Bearer test-key"
+    assert sent["data"] == {"model": "whisper-large-v3-turbo", "language": "fr", "response_format": "json"}
+    assert sent["files"]["file"] == ("audio.webm", b"sound", "audio/webm")
+
+
+def test_transcribe_access_setup_and_input(token, listed, monkeypatch):
+    assert upload(None).status_code == 401
+    assert upload(token).status_code == 403
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    assert upload(listed).status_code == 503
+    fake_groq(monkeypatch)
+    assert upload(listed, data=b"").status_code == 422
+    assert upload(listed, ctype="text/plain").status_code == 422
+    assert upload(listed, language="de").status_code == 422
+    assert upload(listed, data=b"x" * 4_000_001).status_code == 422
+
+
+@pytest.mark.parametrize("provider,expected", [(429, 429), (400, 502), (500, 502)])
+def test_transcribe_provider_errors(listed, monkeypatch, provider, expected):
+    fake_groq(monkeypatch, status=provider)
+    assert upload(listed).status_code == expected
+
+
+def test_transcribe_provider_unreachable(listed, monkeypatch):
+    fake_groq(monkeypatch, error=srv.httpx.ConnectError("no network"))
+    assert upload(listed).status_code == 502
