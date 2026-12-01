@@ -56,7 +56,7 @@ var CM = (function () {
   }
   function owedChange(e) {
     if (e.entry_type === 'sale' && live(e)) return e.amount - e.paid;
-    if (e.entry_type === 'opening_debt') return e.amount;
+    if (e.entry_type === 'opening_debt' || e.entry_type === 'cash_short') return e.amount;
     if (e.entry_type === 'payment') return -e.amount;
     return 0;
   }
@@ -74,7 +74,7 @@ var CM = (function () {
     return sum(newestOpenings(entries), function (e) {
       if (e.entry_type === 'opening_cash' || e.entry_type === 'capital_in' || e.entry_type === 'payment') return e.amount;
       if (e.entry_type === 'sale' && live(e)) return e.paid;
-      if (e.entry_type === 'expense') return -e.amount;
+      if (e.entry_type === 'expense' || e.entry_type === 'cash_short') return -e.amount;   // short: owed back
       return 0;
     });
   }
@@ -145,6 +145,11 @@ var CM = (function () {
     if (!ready([], entries).product(key)) return 0;
     return Math.max(round(stock(entries, key) - counted), 0);
   }
+  /* Money a new cash count shows to be gone; only once cash has been set. */
+  function missingCash(entries, counted) {
+    if (!ready([], entries).cash) return 0;
+    return Math.max(round(cash(entries) - counted), 0);
+  }
   function missingKeys(file) {
     if (!file || !Array.isArray(file.contacts) || !Array.isArray(file.sales) || !Array.isArray(file.debts)) return [];
     var known = new Set(file.contacts.map(function (c) { return c && c.key; }));
@@ -197,5 +202,5 @@ var CM = (function () {
            capital: capital, contactStats: contactStats, lowStock: lowStock, buildImport: buildImport,
            editedSale: editedSale, ready: ready, missingKeys: missingKeys,
            typedMoney: typedMoney, canBeNone: canBeNone,
-           missingPackets: missingPackets };
+           missingPackets: missingPackets, missingCash: missingCash };
 })();

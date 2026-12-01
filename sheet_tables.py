@@ -91,6 +91,9 @@ def build_tables(products: list, contacts: list, entries: list) -> list:
         elif kind == "opening_debt":
             owe(date, who, "Old debt", amount, 0, note)
             count(date, "given", amount)
+        elif kind == "cash_short":   # counted cash was short: owed back, so capital is unchanged
+            cash -= amount
+            owe(date, who, "Cash to repay", amount, 0, note)
         elif kind == "payment":
             cash += amount
             owe(date, who, "Payment", 0, amount, note)

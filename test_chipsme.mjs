@@ -173,3 +173,17 @@ test('a lower count of a counted product shows how many packets are missing', ()
   assert.equal(CM.missingPackets([...counted, e('sale', { product_key: 'mini', quantity: 5.6, contact_id: 'a' })], 'mini', 25), 0.4);
   assert.equal(CM.missingPackets([e('restock', { product_key: 'mini', quantity: 31 })], 'mini', 25), 0);   // never counted
 });
+test('missing cash becomes money owed: capital and profit stay the same', () => {
+  const products = CM.withDefaults([]);
+  const start = [e('opening_cash', { amount: 70000 })];
+  assert.equal(CM.missingCash(start, 60000), 10000);
+  assert.equal(CM.missingCash(start, 70000), 0);
+  assert.equal(CM.missingCash(start, 90000), 0);
+  assert.equal(CM.missingCash([e('capital_in', { amount: 70000 })], 60000), 0);   // cash never set
+  const short = [...start, e('cash_short', { amount: 10000, contact_id: 'me' })];
+  assert.deepEqual([CM.cash(short), CM.totalOwed(short), CM.capital(products, short)], [60000, 10000, 70000]);
+  assert.deepEqual(plain(CM.balances(short)), { me: 10000 });
+  assert.equal(CM.profit(short, '2026-01-01', '2026-12-31').profit, 0);
+  const back = [...short, e('payment', { amount: 4000, contact_id: 'me' })];
+  assert.deepEqual([CM.cash(back), CM.totalOwed(back)], [64000, 6000]);
+});

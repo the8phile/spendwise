@@ -37,7 +37,9 @@ in row 2, headers in row 4 and data from row 5. Records are ordered by date, und
 - Imported sales show as fully paid at sale.
 - `SW Sales`: Left on credit is the selling price minus the amount paid at sale, never below zero.
   Gain is packets times profit per packet.
-- `SW Credit` has three types. `Old debt`: Added is the debt. `Credit sale` (a sale paid less than
+- Missing counted cash (`cash_short`) shows in `SW Credit` as `Cash to repay`: cash goes down and
+  money owed goes up.
+- `SW Credit` also has three sale-related types. `Old debt`: Added is the debt. `Credit sale` (a sale paid less than
   its price): Added is the price, Paid is what was paid at sale. `Payment`: Paid is the amount. A sale
   paid more than its price shows the extra as a `Payment`. Total Added minus total Paid equals the
   money owed. No debt is linked to a sale.

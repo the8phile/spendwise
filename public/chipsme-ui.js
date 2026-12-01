@@ -7,7 +7,9 @@ var cmStore = createChipsStore({ storage: localStorage, api: function (m, p, b) 
 var cmContactId = '';
 var CM_PAGES = {};
 var CM_TYPE_LABEL = { sale: 'Sale', payment: 'Payment', restock: 'Restock', loss: 'Loss', expense: 'Expense',
-  capital_in: 'Money put in', opening_stock: 'Opening stock', opening_cash: 'Opening cash', opening_debt: 'Opening debt' };
+  capital_in: 'Money put in', opening_stock: 'Opening stock', opening_cash: 'Opening cash', opening_debt: 'Opening debt',
+  cash_short: 'Cash to repay' };
+var CM_OWNER = 'owner-cash';   // the one person who repays missing cash
 
 // ── Helpers ──
 function cmData() {
@@ -130,14 +132,22 @@ function cmMoney(type) {
   if (raw === null) return;
   var n = CM.parseMoney(raw);
   if (!(n >= 0) || (n === 0 && type !== 'opening_cash')) { toast(t('Enter a valid amount.'), '⚠️'); return; }
-  if (type === 'opening_cash') {
+  var gone = type === 'opening_cash' ? CM.missingCash(cmStore.rows('entries'), n) : 0;
+  if (gone) {
+    // Less cash than the app expects: the owner owes it back, so it is never just erased.
+    if (!confirm(t('{n} is missing. Record it as money to repay?', { n: money(gone) }))) return;
+    if (!cmData().contacts.some(function (c) { return c.contact_id === CM_OWNER; })) {
+      cmStore.put('contacts', { contact_id: CM_OWNER, name: escHtml(t('Me (cash to repay)')), kind: 'customer', phone: '', quarter: '' });
+    }
+    type = 'cash_short'; n = gone;
+  } else if (type === 'opening_cash') {
     // "Set cash on hand" means the total now; store the difference from the other records.
     var others = CM.cash(cmStore.rows('entries').filter(function (e) { return e.entry_type !== 'opening_cash'; }));
     if (n - others < 0) { toast(t('Record an expense for missing cash instead.'), '⚠️'); return; }
     n = CM.round(n - others);
     cmReplaceOpening('opening_cash', '');
   }
-  cmSaveEntry({ entry_type: type, amount: n });
+  cmSaveEntry({ entry_type: type, amount: n, contact_id: type === 'cash_short' ? CM_OWNER : '' });
   toast(t('Saved'));
   cmRefresh();
 }

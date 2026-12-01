@@ -407,7 +407,7 @@ class ContactIn(BaseModel):
 # and would count such a record (or delete it) as ChipsMe's.
 ENTRY_TYPES = {
     "chipsme": {"sale", "payment", "restock", "loss", "expense", "capital_in",
-                "opening_stock", "opening_cash", "opening_debt"},
+                "opening_stock", "opening_cash", "opening_debt", "cash_short"},
     "venture": {"venture_cash", "income", "cost", "capital_repay"},
     "savings": {"deposit", "withdraw"},
     "personal": {"opening_balance"},

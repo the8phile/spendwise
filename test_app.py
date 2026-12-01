@@ -795,3 +795,10 @@ def test_sheet_an_address_changed_by_older_code_counts_as_behind(monkeypatch):
         srv.save_sheets(conn, uid, {**srv.load_sheets(conn, uid), "url": OTHER_SCRIPT})
     assert sheet_state(token)["changed"] is True
     assert send(token).json()["sent"] is True
+
+
+def test_missing_cash_record_is_accepted_for_chipsme_only(token):
+    h = auth(token)
+    short = {"offline_id": "k1", "entry_type": "cash_short", "amount": 10, "contact_id": "me"}
+    assert client.put("/api/ledger", headers=h, json=[short]).status_code == 200
+    assert client.put("/api/ledger", headers=h, json=[{**short, "entity": "savings"}]).status_code == 422

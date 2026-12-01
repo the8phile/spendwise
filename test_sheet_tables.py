@@ -99,3 +99,14 @@ def test_gain_is_rounded_once_like_the_months():
     built = tables(entries=[entry(i, "sale", quantity=4.8, amount=9600, paid=9600, unit_profit=208.33)
                             for i in ("a", "b")])
     assert dict(built["SW Overview"]["rows"])["Gain"] == built["SW Monthly"]["rows"][0][3] == 1999.97
+
+
+def test_missing_cash_is_money_to_repay():
+    me = [{"contact_id": "me", "name": "Me", "kind": "customer", "deleted": 0}]
+    built = tables(contacts=me, entries=[entry("a", "opening_cash", amount=70000),
+                                         entry("b", "cash_short", amount=10000, contact_id="me")])
+    shown = dict(built["SW Overview"]["rows"])
+    assert (shown["Cash"], shown["Money owed"]) == (60000, 10000)
+    assert built["SW Credit"]["rows"] == [["2026-03-01", "Me", "Cash to repay", 10000, 0, ""]]
+    assert built["SW Customers"]["rows"][0][5] == 10000
+    assert built["SW Monthly"]["rows"] == []
