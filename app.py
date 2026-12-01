@@ -19,7 +19,7 @@ import anthropic
 import httpx
 from fastapi import Body, Depends, FastAPI, File, Form, HTTPException, Header, Response, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.pool import StaticPool
 
@@ -105,14 +105,24 @@ SCHEMA = [
         user_id TEXT NOT NULL, offline_id TEXT NOT NULL, entity TEXT, entry_type TEXT,
         product_key TEXT, quantity DOUBLE PRECISION, amount DOUBLE PRECISION,
         paid DOUBLE PRECISION, unit_profit DOUBLE PRECISION, contact_id TEXT, note TEXT,
-        date TEXT, import_id TEXT, deleted INTEGER DEFAULT 0, updated_at TEXT NOT NULL,
+        date TEXT, import_id TEXT, rev INTEGER DEFAULT 0, deleted INTEGER DEFAULT 0, updated_at TEXT NOT NULL,
         PRIMARY KEY (user_id, offline_id))""",
 ]
+
+def add_missing_columns(eng) -> None:
+    """Columns added after a table first existed. Additive only: older code ignores them."""
+    if "rev" in {c["name"] for c in inspect(eng).get_columns("ledger_entries")}:
+        return
+    skip = "IF NOT EXISTS " if eng.dialect.name == "postgresql" else ""   # two cold starts at once
+    with eng.begin() as conn:
+        conn.execute(text(f"ALTER TABLE ledger_entries ADD COLUMN {skip}rev INTEGER DEFAULT 0"))
+
 
 engine = make_engine(db_url())
 with engine.begin() as _conn:  # runs once per cold start
     for _stmt in SCHEMA:
         _conn.execute(text(_stmt))
+add_missing_columns(engine)
 
 app = FastAPI(title="SpendWise API")
 
@@ -417,6 +427,7 @@ class EntryIn(BaseModel):
     note: str = Field("", max_length=5000)
     date: str = Field("", pattern=r"^(\d{4}-\d{2}-\d{2})?$")
     import_id: Ref = ""
+    rev: int = Field(0, ge=0, le=1_000_000_000)   # raised by each edit
 
     @model_validator(mode="after")
     def type_belongs_to_entity(self):
@@ -435,6 +446,8 @@ def chips_routes(path: str, table: str, key: str, model: type[BaseModel], deleta
         f"ON CONFLICT (user_id, {key}) DO UPDATE SET "
         + ", ".join(f"{c} = excluded.{c}" for c in cols if c != key)
         + f", updated_at = excluded.updated_at WHERE {table}.deleted = 0"
+        # A phone that retries an old upload must not undo a later edit.
+        + (f" AND excluded.rev >= {table}.rev" if "rev" in cols else "")
     )
 
     def list_rows(user: User):
@@ -748,7 +761,7 @@ def lock_sheets(conn, user_id: str) -> None:
 def load_sheets(conn, user_id: str) -> dict:
     raw = conn.execute(text("SELECT value FROM prefs WHERE user_id = :u AND key = 'sheets'"),
                        {"u": user_id}).scalar()
-    empty = {"url": "", "secret": "", "enabled": False, "last_sent_at": "", "last_error": "", "sent_hash": ""}
+    empty = {"url": "", "secret": "", "enabled": False, "last_sent_at": "", "last_error": "", "sent_hash": "", "built": ""}
     return {**empty, **(json.loads(raw) if raw else {})}
 
 
@@ -771,8 +784,9 @@ def account_tables(conn, user_id: str) -> list:
                         rows("SELECT * FROM contacts WHERE user_id = :u"), entries)
 
 
-def fingerprint(tables: list) -> str:
-    return sha256_hex(json.dumps(tables, sort_keys=True))
+def fingerprint(url: str, tables: list) -> str:
+    """The address counts too: another sheet has not received these tables."""
+    return sha256_hex(json.dumps([url, tables], sort_keys=True))
 
 
 def sheet_answer(user_id: str) -> dict:
@@ -786,7 +800,7 @@ def sheet_answer(user_id: str) -> dict:
             state = load_sheets(conn, user_id)
         tables = account_tables(conn, user_id) if state["url"] else []
     out = {k: state[k] for k in ("url", "secret", "enabled", "last_sent_at", "last_error")}
-    return {**out, "changed": bool(tables) and fingerprint(tables) != state["sent_hash"]}
+    return {**out, "changed": bool(tables) and fingerprint(state["url"], tables) != state["sent_hash"]}
 
 
 @app.get("/api/sheets")
@@ -831,24 +845,29 @@ def call_script(url: str, payload: dict) -> dict:
     return data
 
 
-def note_result(user_id: str, url: str, error: str, **changes) -> None:
+def note_result(user_id: str, url: str, built: str, error: str, **changes) -> None:
     with engine.begin() as conn:
         lock_sheets(conn, user_id)
         state = load_sheets(conn, user_id)
-        if state["url"] != url:   # changed while sending: what happened belongs to the old sheet
+        # Another sheet by now, or a later send or clear has already been recorded.
+        if state["url"] != url or built < state["built"]:
             return
-        state.update(changes, last_error=error)
+        state.update(changes, last_error=error, built=built)
         save_sheets(conn, user_id, state)
 
 
-def tell_script(user_id: str, state: dict, payload: dict, **changes) -> None:
-    """Calls the script and records the outcome."""
+def tell_script(user_id: str, state: dict, payload: dict, **changes) -> bool:
+    """Calls the script and records the outcome. False when the script ignored an older request."""
     try:
-        call_script(state["url"], {"secret": state["secret"], **payload})
+        data = call_script(state["url"], {"secret": state["secret"], **payload})
     except HTTPException as e:
-        note_result(user_id, state["url"], e.detail)
+        # The sheet may be partly written, so it no longer counts as up to date.
+        note_result(user_id, state["url"], payload["built"], e.detail, sent_hash="")
         raise
-    note_result(user_id, state["url"], "", **changes)
+    if data.get("stale"):
+        return False
+    note_result(user_id, state["url"], payload["built"], "", **changes)
+    return True
 
 
 def saved_address(user_id: str) -> dict:
@@ -861,35 +880,37 @@ def saved_address(user_id: str) -> dict:
 @app.post("/api/sheets/test")
 def sheets_test(user: User):
     state = saved_address(user["id"])
-    call_script(state["url"], {"secret": state["secret"], "action": "test",
+    call_script(state["url"], {"secret": state["secret"], "action": "check",
                                "tables": [{"name": n} for n in TAB_NAMES]})
     return {"ok": True}
 
 
 @app.post("/api/sheets/send")
 def sheets_send(user: User, body: SendIn | None = None):
+    built = now()   # before any reading: a send older than a later one or a clear is ignored
     with engine.connect() as conn:
         state = load_sheets(conn, user["id"])
         if not state["enabled"] or not state["url"]:
             raise HTTPException(409, "Sheet sync is off")
-        built = now()   # before reading: the script ignores a send older than one it wrote
         tables = account_tables(conn, user["id"])
     if not tables:
         return {"sent": False, "empty": True}
-    mark = fingerprint(tables)
+    mark = fingerprint(state["url"], tables)
     if mark == state["sent_hash"] and not (body and body.force):
         return {"sent": False, "empty": False}
-    tell_script(user["id"], state, {"action": "mirror", "built": built, "tables": tables},
-                sent_hash=mark, last_sent_at=now())
-    return {"sent": True, "empty": False}
+    sent = tell_script(user["id"], state, {"action": "mirror", "built": built, "tables": tables},
+                       sent_hash=mark, last_sent_at=now())
+    return {"sent": sent, "empty": False}
 
 
 @app.post("/api/sheets/clear")
 def sheets_clear(user: User):
     state = saved_address(user["id"])
+    built = now()
     # Switch off first, so no automatic send refills the tabs.
-    note_result(user["id"], state["url"], "", enabled=False, sent_hash="", last_sent_at="")
-    tell_script(user["id"], state, {"action": "clear", "built": now()})
+    note_result(user["id"], state["url"], built, "", enabled=False, sent_hash="", last_sent_at="")
+    if not tell_script(user["id"], state, {"action": "clear", "built": built}):
+        raise HTTPException(502, "busy")
     return {"ok": True}
 
 

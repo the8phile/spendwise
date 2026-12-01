@@ -39,6 +39,7 @@ def build_tables(products: list, contacts: list, entries: list) -> list:
     people = {c["contact_id"]: c for c in contacts}
     sales, credit, stock_money, months, customers = [], [], [], {}, {}
     stock, opened, cash, owed, cash_set = {key: 0 for key in catalog}, set(), 0, 0, False
+    total_gain = 0
 
     def product(key):
         return catalog[key][0] if key in catalog else key
@@ -70,6 +71,7 @@ def build_tables(products: list, contacts: list, entries: list) -> list:
         note, imported = plain(e["note"]), bool(e["import_id"])
         if kind == "sale":
             gain = quantity * (e["unit_profit"] or 0)
+            total_gain += gain   # rounded once, at the end
             left = 0 if imported else max(amount - paid, 0)
             sales.append([date, person(who), product(key), quantity, amount, paid, money(left), money(gain)])
             for field, value in (("packets", quantity), ("bought", amount), ("gain", gain)):
@@ -125,7 +127,7 @@ def build_tables(products: list, contacts: list, entries: list) -> list:
     capital = sum(max(stock[key], 0) * price for key, (_, price) in catalog.items()) + cash + owed
     overview = [
         ["Number of sales", len(sales)], ["Total sold", money(sum(r[4] for r in sales))],
-        ["Gain", money(sum(r[7] for r in sales))], ["Packets sold", money(sum(r[3] for r in sales))],
+        ["Gain", money(total_gain)], ["Packets sold", money(sum(r[3] for r in sales))],
         ["Money owed", money(owed)], ["Cash", money(cash) if cash_set else NOT_SET]]
     overview += [["Stock: " + name, money(stock[key]) if key in opened else NOT_SET]
                  for key, (name, _) in catalog.items()]

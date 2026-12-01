@@ -44,3 +44,10 @@ test('nothing is sent while sync is off or the phone is offline', async () => {
   away.ctx.sheetsAuto();
   assert.equal(away.timers.size, 0);
 });
+test('an old script in the sheet is named as such', () => {
+  const s = setup();
+  s.ctx.t = (x) => x;
+  for (const message of ['bad-request', 'Missing tab: Pending List', 'Unexpected header in X, row 5, column 1']) {
+    assert.match(s.ctx.sheetsProblem({ status: 502, message }), /old script/, message);
+  }
+});

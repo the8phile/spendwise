@@ -72,7 +72,8 @@ without a count. The Money overview says that its business figures need these op
   and deleting the very last record leaves the sheet as it was.
 - A failed send changes nothing in the app. The next sync tries again.
 - Each send carries the time the tables were built. The script ignores a send older than one it
-  already wrote.
+  already wrote, and the server records no result that is older than a later send or clear.
+- A failed send marks the sheet as behind, because it may be partly written.
 - If the app is closed within 15 seconds of a save, the sheet updates the next time the app opens.
 
 ## Clear sheet
@@ -95,7 +96,8 @@ A "Clear sheet" button empties the `SW` tabs.
 - `GET /api/sheets` returns `url`, `secret`, `enabled`, `last_sent_at`, `last_error` and `changed`
   (whether the sheet is behind).
 - `PUT /api/sheets` takes `url` and `enabled`. A new address is saved switched off, as today.
-- `POST /api/sheets/test` sends the tab names; nothing is written.
+- `POST /api/sheets/test` sends the tab names with the action `check`; nothing is written. The old
+  script refuses this action.
 - `POST /api/sheets/send` takes `force`.
 - The "records dated from" setting and the sent marks are removed from the code. The old
   `sheet_sent` table stays in the database, unused.
@@ -105,7 +107,8 @@ A "Clear sheet" button empties the `SW` tabs.
 
 - Same secret check, `LockService` and web app settings as today.
 - It accepts only tab names starting with `SW `.
-- A tab it creates gets a developer metadata mark. Before writing anything it checks every name: if
+- A tab it creates gets a developer metadata mark holding the tab's own id, so a duplicate of a
+  tab does not count as created by the website. Before writing anything it checks every name: if
   a tab exists without the mark, it writes nothing and reports that tab.
 - Each tab is written with one `setValues`, then leftover rows and columns are cleared.
 - Text that starts with `=`, `+`, `-` or `@` is stored as text.
@@ -121,6 +124,9 @@ Today a record can only be deleted. A sale gets an `Edit` button next to `Delete
 - It opens the sale form filled with the record, and saving keeps the same record.
 - The profit per packet stays as recorded unless the product changes.
 - An imported sale stays imported and fully paid, so its "Paid now" field is hidden.
+- Each edit raises the record's revision (`ledger_entries.rev`, a new column, default 0). The
+  server ignores an upload with a lower revision, so a retried old upload cannot undo an edit.
+  Two edits made offline from the same revision: the last upload wins.
 - Other record types are still corrected by deleting and entering them again.
 
 ## Import

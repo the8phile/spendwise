@@ -124,6 +124,10 @@ CM_PAGES['chips-sale'] = function () {
   cmEditNext = '';
   if (old) document.getElementById('pt').innerHTML = t('Edit sale');
   var chosen = old ? old.contact_id : cmContactId;
+  if (!d.contacts.some(function (c) { return c.contact_id === chosen; })) chosen = '';   // removed meanwhile
+  var products = d.products.slice();
+  // An old sale may name a product that is not in the list; it stays selectable.
+  if (old && !cmProduct(old.product_key)) products.push({ product_key: old.product_key, name: escHtml(old.product_key || '?') });
   var people = d.contacts.slice().sort(function (a, b) { return a.name.localeCompare(b.name); });
   document.getElementById('cm-sale').innerHTML = cmHead(old ? t('Edit sale') : t('New sale'), 'chips') + '<div class="card cm-form">'
     + '<label class="f-label" for="cm-who">' + t('Customer or seller') + '</label><select class="f-select" id="cm-who" onchange="document.getElementById(\'cm-newwrap\').style.display=this.value?\'none\':\'\'">'
@@ -132,7 +136,7 @@ CM_PAGES['chips-sale'] = function () {
     + '<div class="cm-form" id="cm-newwrap" style="' + (chosen ? 'display:none' : '') + '"><label class="f-label" for="cm-newname">' + t('Name') + '</label><input class="f-input" id="cm-newname" maxlength="100">'
     + '<label class="f-label" for="cm-newkind">' + t('Type') + '</label><select class="f-select" id="cm-newkind"><option value="customer">' + t('Customer') + '</option><option value="seller">' + t('Seller') + '</option></select></div>'
     + '<label class="f-label" for="cm-prod">' + t('Product') + '</label><select class="f-select" id="cm-prod" onchange="cmFillAmount()">'
-    + d.products.map(function (p) { return '<option translate="no" value="' + escHtml(p.product_key) + '">' + p.name + '</option>'; }).join('') + '</select>'
+    + products.map(function (p) { return '<option translate="no" value="' + escHtml(p.product_key) + '">' + p.name + '</option>'; }).join('') + '</select>'
     // type="text": a number input silently drops "4,8", the French way of writing it.
     + '<label class="f-label" for="cm-packets">' + t('Packets') + '</label><input class="f-input" id="cm-packets" type="text" inputmode="decimal" autocomplete="off" oninput="cmFillAmount()">'
     + '<label class="f-label" for="cm-amount">' + t('Amount') + '</label><input class="f-input" id="cm-amount" type="text" inputmode="decimal" autocomplete="off">'
@@ -145,19 +149,20 @@ CM_PAGES['chips-sale'] = function () {
   }
 };
 function cmFillAmount() {
-  var q = CM.parseQty(cmVal('cm-packets'));
-  document.getElementById('cm-amount').value = q > 0 ? CM.round(q * cmProduct(cmVal('cm-prod')).price) : '';
+  var q = CM.parseQty(cmVal('cm-packets')), p = cmProduct(cmVal('cm-prod'));
+  if (p) document.getElementById('cm-amount').value = q > 0 ? CM.round(q * p.price) : '';
 }
 function cmSaveSale() {
   var old = cmEditing, imported = !!(old && old.import_id);
   var who = cmVal('cm-who'), newName = who ? '' : cmVal('cm-newname');
-  var q = CM.parseQty(cmVal('cm-packets')), amount = CM.parseMoney(cmVal('cm-amount'));
-  var paid = imported ? amount : cmVal('cm-paid') ? CM.parseMoney(cmVal('cm-paid')) : 0;
+  var q = CM.parseQty(cmVal('cm-packets')), amount = CM.typedMoney(cmVal('cm-amount'), old && old.amount);
+  var paid = imported ? amount : cmVal('cm-paid') ? CM.typedMoney(cmVal('cm-paid'), old && old.paid) : 0;
   if (!(q > 0)) return cmError(t('Enter the number of packets.'));
-  if (!(amount > 0) || !(paid >= 0)) return cmError(t('Enter a valid amount.'));
+  // An old sale of 0, such as a gift, may keep it.
+  if (!(amount > 0 || (old && amount === old.amount)) || !(paid >= 0)) return cmError(t('Enter a valid amount.'));
   // A walk-in sale may stay without a person while nothing is owed on it.
   if (!who && !newName && !(old && !old.contact_id && paid >= amount)) return cmError(t('Enter a name.'));
-  var key = cmVal('cm-prod'), product = cmProduct(key);
+  var key = cmVal('cm-prod'), product = cmProduct(key) || { unit_profit: old.unit_profit };
   var back = old && !imported && old.product_key === key ? old.quantity : 0;   // its packets return first
   if (!imported && q > CM.round(CM.stock(cmStore.rows('entries'), key) + back) && !confirm(t('This is more than your recorded stock. Save anyway?'))) return;
   if (!who && newName) {

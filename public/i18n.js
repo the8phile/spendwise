@@ -1129,7 +1129,8 @@ var I18N = {
     'Sync is off. Your sheet is not updated.': 'La synchronisation est désactivée. Votre feuille n’est pas mise à jour.',
     'Turn sync on': 'Activer la synchronisation',
     'Sync is on. Nothing to send yet.': 'Synchronisation activée. Rien à envoyer pour le moment.',
-    'Sync is on. Sheet updated.': 'Synchronisation activée. Feuille mise à jour.'
+    'Sync is on. Sheet updated.': 'Synchronisation activée. Feuille mise à jour.',
+    'Your sheet still runs the old script. Copy the script again, paste it and deploy it again.': 'Votre feuille utilise encore l’ancien script. Recopiez le script, collez-le et redéployez-le.'
   }
 };
 

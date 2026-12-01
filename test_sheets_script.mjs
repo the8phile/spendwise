@@ -7,8 +7,9 @@ import vm from 'node:vm';
 const source = readFileSync(new URL('./public/sheets-script.gs', import.meta.url), 'utf8');
 const SECRET = 'made-up-secret-for-tests';
 
+let made = 0;
 function sheet(name, marked = false) {
-  const cells = new Map(), marks = marked ? ['spendwise'] : [];
+  const cells = new Map(), id = ++made, marks = marked ? [['spendwise', String(id)]] : [];
   let rows = 6, cols = 3;
   const key = (r, c) => r + ':' + c;
   const range = (r, c, nr, nc) => {
@@ -22,7 +23,9 @@ function sheet(name, marked = false) {
   return {
     cells, getName: () => name, getRange: range, getMaxRows: () => rows, getMaxColumns: () => cols,
     insertRowsAfter: (_, n) => { rows += n; }, insertColumnsAfter: (_, n) => { cols += n; },
-    getDeveloperMetadata: () => marks.map((k) => ({ getKey: () => k })), addDeveloperMetadata: (k) => marks.push(k),
+    getSheetId: () => id, marks,
+    getDeveloperMetadata: () => marks.map(([k, v]) => ({ getKey: () => k, getValue: () => v })),
+    addDeveloperMetadata: (k, v) => marks.push([k, v]),
     setFrozenRows() {}, clearFormats() {}, clearContents: () => cells.clear(),
     row: (r, n) => Array.from({ length: n }, (_, j) => cells.get(key(r, j + 1)) ?? ''),
     size: () => cells.size,
@@ -79,7 +82,7 @@ test('a tab the website did not create stops everything', () => {
   own.cells.set('1:1', 'mine');
   const s = setup({ tabs: [own] });
   const tables = [table([]), table([], 'SW Credit')];
-  for (const action of ['test', 'mirror']) {
+  for (const action of ['check', 'mirror']) {
     assert.equal(s.call(action, { tables }).error, 'Tab SW Credit already exists and was not created by SpendWise');
   }
   assert.equal(s.tab('SW Sales'), undefined);
@@ -91,9 +94,9 @@ test('only names starting with SW are accepted', () => {
   assert.equal(s.call('mirror', { tables: [table([], 'Ledger')] }).error, 'bad-request');
   assert.equal(s.call('mirror', { tables: 'x' }).error, 'bad-request');
 });
-test('test writes nothing', () => {
+test('check writes nothing', () => {
   const s = setup();
-  assert.deepEqual(s.call('test', { tables: [{ name: 'SW Sales' }] }), { ok: true });
+  assert.deepEqual(s.call('check', { tables: [{ name: 'SW Sales' }] }), { ok: true });
   assert.equal(s.book.length, 0);
 });
 test('clear empties only the website tabs, and an older send is ignored afterwards', () => {
@@ -114,4 +117,16 @@ test('wrong secret, bad request and unfilled secret write nothing', () => {
   assert.equal(s.call('send', { records: [] }).error, 'bad-request');
   assert.equal(setup({ secret: '__SECRET__' }).call('clear').error, 'wrong-secret');
   assert.equal(s.book.length, 0);
+});
+test('a duplicate of a website tab is not treated as the website\'s', () => {
+  const copy = sheet('SW Sales backup');
+  copy.marks.push(['spendwise', '999999']);   // the mark came along with the copy
+  copy.cells.set('1:1', 'keep');
+  const s = setup({ tabs: [copy] });
+  s.call('clear');
+  assert.equal(copy.cells.get('1:1'), 'keep');
+  assert.match(s.call('mirror', { tables: [table([], 'SW Sales backup')] }).error, /already exists/);
+});
+test('the old test action is refused, so an old script and a new one never look alike', () => {
+  assert.equal(setup().call('test', { tables: [] }).error, 'bad-request');
 });

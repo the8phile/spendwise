@@ -132,3 +132,14 @@ test('missing person keys are listed once each', () => {
   assert.deepEqual(plain(CM.missingKeys(f)), ['b', 'c']);
   assert.deepEqual(plain(CM.missingKeys({})), []);
 });
+test('an edit raises the revision', () => {
+  const old = e('sale', { offline_id: 's1', product_key: 'mini' });
+  assert.equal(CM.editedSale(old, {}, 200).rev, 1);
+  assert.equal(CM.editedSale({ ...old, rev: 4 }, {}, 200).rev, 5);
+});
+test('a figure left as it was stays exactly as stored', () => {
+  assert.equal(CM.typedMoney('250.125', 250.125), 250.125);
+  assert.equal(CM.typedMoney('0', 0), 0);
+  assert.equal(CM.typedMoney('10,000', 500), 10000);
+  assert.equal(CM.typedMoney('2.000', null), 2000);
+});

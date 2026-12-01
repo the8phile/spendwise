@@ -4,7 +4,7 @@
 // Keep the web app address and this file private: together they can rewrite the SW tabs.
 // The website decides the columns, so a later column change needs no new paste.
 var SECRET = '__SECRET__';
-var MARK = 'spendwise';                // put on every tab this script creates
+var MARK = 'spendwise';                // put on every tab this script creates, with the tab's own id
 var NAME = /^SW [A-Za-z ]{1,40}$/;     // no other tab is ever written
 
 function doPost(e) {
@@ -24,7 +24,7 @@ function handle(e) {
 }
 function act(book, body) {
   var action = body.action, tables = body.tables;
-  if (action !== 'test' && action !== 'mirror' && action !== 'clear') return fail('bad-request');
+  if (action !== 'check' && action !== 'mirror' && action !== 'clear') return fail('bad-request');
   if (action !== 'clear') {
     if (!Array.isArray(tables) || !tables.every(function (t) { return valid(t, action === 'mirror'); })) return fail('bad-request');
     for (var i = 0; i < tables.length; i++) {   // check every name before writing any
@@ -32,7 +32,7 @@ function act(book, body) {
       if (found && !marked(found)) return fail('Tab ' + tables[i].name + ' already exists and was not created by SpendWise');
     }
   }
-  if (action === 'test') return { ok: true };
+  if (action === 'check') return { ok: true };
   var store = PropertiesService.getScriptProperties(), built = String(body.built || '');
   if (built < (store.getProperty('built') || '')) return { ok: true, stale: true };   // a slower, older send
   if (action === 'clear') {
@@ -50,7 +50,8 @@ function valid(t, full) {
     && Array.isArray(t.rows) && t.rows.every(Array.isArray)));
 }
 function marked(sheet) {
-  return sheet.getDeveloperMetadata().some(function (m) { return m.getKey() === MARK; });
+  var id = String(sheet.getSheetId());   // a duplicated tab keeps the mark but gets its own id
+  return sheet.getDeveloperMetadata().some(function (m) { return m.getKey() === MARK && m.getValue() === id; });
 }
 /* Dates become dates, numbers stay numbers, all other text is forced to text. */
 function cell(v) {
@@ -63,7 +64,7 @@ function write(book, table, updated) {
   var sheet = book.getSheetByName(table.name);
   if (!sheet) {
     sheet = book.insertSheet(table.name);
-    sheet.addDeveloperMetadata(MARK, '1');
+    sheet.addDeveloperMetadata(MARK, String(sheet.getSheetId()));
     sheet.setFrozenRows(4);
   }
   var width = Math.max(table.headers.length, 2);

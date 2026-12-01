@@ -12,7 +12,7 @@ function createChipsStore(opts) {
 
   var SAFE_ID = /^[A-Za-z0-9_-]+$/;
   var TEXT = ['name', 'phone', 'quarter', 'note'];
-  var NUMBERS = ['quantity', 'amount', 'paid', 'unit_profit', 'price', 'low_stock'];
+  var NUMBERS = ['quantity', 'amount', 'paid', 'unit_profit', 'price', 'low_stock', 'rev'];
   /* Rows from the server are untrusted: they end up in innerHTML. */
   function clean(remote) {
     var r = Object.assign({}, remote);

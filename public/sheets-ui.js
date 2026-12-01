@@ -14,6 +14,8 @@ function sheetsProblem(e) {
   if (e.message === 'busy') return t('The sheet is busy. Try again shortly.');
   if (e.status === 422) return t('Use the web app address that starts with https://script.google.com and ends with /exec.');
   var msg = String(e.message), m;   // a short message from the server or the script
+  // The earlier script knows neither the new requests nor the new tabs.
+  if (/^(bad-request$|Missing tab:|Unexpected header)/.test(msg)) return t('Your sheet still runs the old script. Copy the script again, paste it and deploy it again.');
   if ((m = /^Tab (.+) already exists and was not created by SpendWise$/.exec(msg))) return t('Tab {tab} already exists and was not created by SpendWise. Rename your tab.', { tab: m[1] });
   if ((m = /^The sheet script answered (\d+)$/.exec(msg))) return t('The sheet script answered {status}', { status: m[1] });
   return t(msg);

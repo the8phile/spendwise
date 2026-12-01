@@ -657,7 +657,7 @@ def test_sheet_test_sends_names_only_and_send_needs_setup(token, monkeypatch):
     sheet_on(token, enabled=False)
     calls = fake_script(monkeypatch)
     assert client.post("/api/sheets/test", headers=h).json() == {"ok": True}
-    assert calls[0][2]["action"] == "test" and calls[0][2]["tables"] == [{"name": n} for n in srv.TAB_NAMES]
+    assert calls[0][2]["action"] == "check" and calls[0][2]["tables"] == [{"name": n} for n in srv.TAB_NAMES]
     assert send(token).status_code == 409    # switched off
 
 
@@ -715,3 +715,83 @@ def test_two_first_sheet_requests_share_one_secret(token, monkeypatch):
 
     monkeypatch.setattr(srv, "load_sheets", stale)
     assert sheet_state(token)["secret"] == first
+
+
+# ── Review findings ──
+
+def test_an_older_upload_never_reverts_an_edited_record(token):
+    h = auth(token)
+
+    def put(**kw):
+        client.put("/api/ledger", headers=h, json=[record("s1", **kw)])
+        return client.get("/api/ledger", headers=h).json()[0]
+
+    assert put(amount=20000)["rev"] == 0
+    assert put(amount=2000, rev=1)["amount"] == 2000
+    assert put(amount=20000)["amount"] == 2000            # a retry from the phone that missed the reply
+    assert put(amount=2500, rev=1)["amount"] == 2500      # the same revision: the last upload wins
+
+
+def test_the_revision_column_is_added_to_an_existing_table_once():
+    old = srv.make_engine("sqlite://")
+    with old.begin() as conn:
+        conn.execute(text("CREATE TABLE ledger_entries (user_id TEXT, offline_id TEXT)"))
+        conn.execute(text("INSERT INTO ledger_entries VALUES ('u', 'a')"))
+    srv.add_missing_columns(old)
+    srv.add_missing_columns(old)
+    with old.connect() as conn:
+        assert conn.execute(text("SELECT offline_id, rev FROM ledger_entries")).one() == ("a", 0)
+
+
+def test_sheet_a_failed_send_is_sent_again_even_if_the_records_go_back(token, monkeypatch):
+    with_records(token)
+    sheet_on(token)
+    fake_script(monkeypatch)
+    send(token)
+    with_records(token, record("s2", contact_id=""))
+    fake_script(monkeypatch, status=500)                 # the sheet may have been written all the same
+    assert send(token).status_code == 502
+    client.delete("/api/ledger/s2", headers=auth(token))
+    fake_script(monkeypatch)
+    assert sheet_state(token)["changed"] is True
+    assert send(token).json()["sent"] is True
+
+
+def test_sheet_a_send_overtaken_by_clear_is_not_recorded(monkeypatch):
+    made = signup().json()
+    token = made["token"]
+    with_records(token)
+    sheet_on(token)
+
+    def script(url, payload):
+        if payload["action"] == "mirror":
+            srv.sheets_clear({"id": made["user"]["id"]})
+        return {"ok": True}
+
+    monkeypatch.setattr(srv, "call_script", script)
+    send(token)
+    state = sheet_state(token)
+    assert state["enabled"] is False and state["changed"] is True and state["last_sent_at"] == ""
+
+
+def test_sheet_a_send_the_script_ignored_is_not_recorded(token, monkeypatch):
+    with_records(token)
+    sheet_on(token)
+    fake_script(monkeypatch, answer={"ok": True, "stale": True})
+    assert send(token).json() == {"sent": False, "empty": False}
+    assert sheet_state(token)["changed"] is True and sheet_state(token)["last_sent_at"] == ""
+    assert client.post("/api/sheets/clear", headers=auth(token)).status_code == 502
+
+
+def test_sheet_an_address_changed_by_older_code_counts_as_behind(monkeypatch):
+    made = signup().json()
+    token = made["token"]
+    with_records(token)
+    sheet_on(token)
+    fake_script(monkeypatch)
+    send(token)
+    uid = made["user"]["id"]
+    with srv.engine.begin() as conn:     # the older code saves the address and keeps the fingerprint
+        srv.save_sheets(conn, uid, {**srv.load_sheets(conn, uid), "url": OTHER_SCRIPT})
+    assert sheet_state(token)["changed"] is True
+    assert send(token).json()["sent"] is True

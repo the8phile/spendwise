@@ -93,3 +93,9 @@ def test_walk_in_and_deleted_people():
     built = tables(contacts=gone, entries=[entry("a", "sale", quantity=1, amount=2000, paid=2000),
                                            entry("b", "payment", amount=5, contact_id="missing")])
     assert built["SW Customers"]["rows"] == [["Walk-in", "", 1, 2000, 0, -5]]
+
+
+def test_gain_is_rounded_once_like_the_months():
+    built = tables(entries=[entry(i, "sale", quantity=4.8, amount=9600, paid=9600, unit_profit=208.33)
+                            for i in ("a", "b")])
+    assert dict(built["SW Overview"]["rows"])["Gain"] == built["SW Monthly"]["rows"][0][3] == 1999.97
