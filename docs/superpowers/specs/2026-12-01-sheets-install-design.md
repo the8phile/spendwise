@@ -61,11 +61,14 @@ that has a name:
 | Case | A | B | C | D | E | F |
 |---|---|---|---|---|---|---|
 | sale not fully paid | date | name | amount | paid | formula C − D | `Pending` |
+| sale paid above its amount | date | name | amount | paid | formula C − D (below zero) | `Overpaid` |
 | payment | date | name | 0 | money received | formula C − D | `Payment` |
 
 Rules:
 
-- Existing rows are never edited.
+- Existing rows are never edited. If any cell a new row would use is filled or
+  merged (column B of the record tab excepted, which may hold a pre-filled date),
+  the script writes nothing more and names the row.
 - Each written row carries a note `spendwise:<record id>` on its name cell. A
   record whose note already exists in that tab is not written again. Each tab is
   checked separately, so a half-finished send completes later.
@@ -89,7 +92,7 @@ kept on the server and are not part of the synced preferences.
 - A new table `sheet_sent (user_id, record_id, sent_at)` records what the script
   accepted.
 - Changing the address forgets what was accepted, so everything since the start
-  date is sent to the new address; the script's notes prevent duplicates.
+  date is sent to the new address; the script's notes prevent duplicates. A new address is always saved switched off.
 - The address must match
   `https://script.google.com/macros/s/<id>/exec`. The only redirect followed is
   to `https://script.googleusercontent.com/`.

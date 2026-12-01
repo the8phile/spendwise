@@ -24,6 +24,7 @@ function handle(e) {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) return fail('busy');
   try { return { ok: true, accepted: write(book, body.records) }; }
+  catch (err) { return fail(String(err.message || err).slice(0, 200)); }   // rows already written are marked
   finally { SpreadsheetApp.flush(); lock.releaseLock(); }
 }
 function checkTab(book, tab) {
@@ -37,22 +38,36 @@ function checkTab(book, tab) {
   }
   return '';
 }
-/* The next free row is the one after the last row that has a name. Notes show what is already there. */
+/* The next row is the one after the last row that has a name. A note on a named row
+ * shows a record that is already there; a note without a name is a write that failed. */
 function openTab(book, tab) {
   var sheet = book.getSheetByName(tab.name), count = Math.max(sheet.getLastRow() - tab.header, 0);
   var next = tab.header + 1, seen = {};
   if (count) {
-    var names = sheet.getRange(tab.header + 1, tab.nameColumn, count, 1);
-    names.getValues().forEach(function (v, i) { if (String(v[0]).trim() !== '') next = tab.header + 2 + i; });
-    names.getNotes().forEach(function (n) { if (n[0]) seen[n[0]] = true; });
+    var names = sheet.getRange(tab.header + 1, tab.nameColumn, count, 1), notes = names.getNotes();
+    names.getValues().forEach(function (v, i) {
+      if (String(v[0]).trim() === '') return;
+      next = tab.header + 2 + i;
+      if (notes[i][0]) seen[notes[i][0]] = true;
+    });
   }
   return { sheet: sheet, next: next, seen: seen, column: tab.nameColumn };
 }
-function claim(tab, mark) {
-  var row = tab.next++;
+/* Writes one new row. Nothing is ever overwritten: every cell it will use must be empty.
+ * The note goes first, so a failed write is retried into the same row, not a second one. */
+function put(tab, mark, from, values) {
+  var row = tab.next;
   if (row > tab.sheet.getMaxRows()) tab.sheet.insertRowsAfter(tab.sheet.getMaxRows(), 50);
+  // On the record tab the check starts at the name: column B may hold a pre-filled date.
+  var check = Math.max(from, tab.column === 3 ? 3 : 1);
+  var cells = tab.sheet.getRange(row, check, 1, from + values.length - check);
+  var used = cells.getValues()[0].concat(cells.getFormulas()[0]).some(function (v) { return v !== ''; });
+  if (used || cells.isPartOfMerge()) throw new Error('Row ' + row + ' in ' + tab.sheet.getName() + ' is not empty');
+  tab.sheet.getRange(row, tab.column).setNote(mark);
+  var formulaRow = values.map(function (v) { return typeof v === 'function' ? v(row) : v; });
+  tab.sheet.getRange(row, from, 1, formulaRow.length).setValues([formulaRow]);
+  tab.next++;
   tab.seen[mark] = true;
-  return row;
 }
 /* Typed text must never run as a formula. */
 function text(value) {
@@ -66,11 +81,8 @@ function day(value) {
 }
 function addDebt(tab, mark, date, name, price, given, remark) {
   if (tab.seen[mark]) return;
-  var row = claim(tab, mark);
-  tab.sheet.getRange(row, 1, 1, 4).setValues([[date, text(name), price, given]]);
-  tab.sheet.getRange(row, 5).setFormula('=C' + row + '-D' + row);
-  tab.sheet.getRange(row, 6).setValue(remark);
-  tab.sheet.getRange(row, tab.column).setNote(mark);
+  var left = function (row) { return '=C' + row + '-D' + row; };
+  put(tab, mark, 1, [date, text(name) || 'Walk-in', price, given, left, remark]);
 }
 function write(book, records) {
   var sales = openTab(book, RECORD_TAB), debts = openTab(book, PENDING_TAB), accepted = [];
@@ -81,13 +93,13 @@ function write(book, records) {
       addDebt(debts, mark, date, r.name, 0, amount, 'Payment');
     } else {
       if (!sales.seen[mark]) {
-        var row = claim(sales, mark), packets = number(r.packets), full = packets * RETAIL_PRICE;
+        var packets = number(r.packets), full = packets * RETAIL_PRICE;
         // Columns B to L. Column A keeps the sheet's own ID.
-        sales.sheet.getRange(row, 2, 1, 11).setValues([[date, text(r.name), text(r.product), packets, PIECE_PRICE,
-          packets * PIECES_PER_PACKET, full, full - amount, amount, number(r.gain), paid >= amount ? 'Approved' : 'Pending']]);
-        sales.sheet.getRange(row, sales.column).setNote(mark);
+        put(sales, mark, 2, [date, text(r.name) || 'Walk-in', text(r.product), packets, PIECE_PRICE,
+          packets * PIECES_PER_PACKET, full, full - amount, amount, number(r.gain), paid >= amount ? 'Approved' : 'Pending']);
       }
-      if (paid < amount) addDebt(debts, mark, date, r.name, amount, paid, 'Pending');
+      // Paying more than the sale lowers the debt, so it gets a row too (money left below zero).
+      if (paid !== amount) addDebt(debts, mark, date, r.name, amount, paid, paid > amount ? 'Overpaid' : 'Pending');
     }
     accepted.push(r.id);
   });

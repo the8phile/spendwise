@@ -7,7 +7,8 @@ import vm from 'node:vm';
 const source = readFileSync(new URL('./public/sheets-script.gs', import.meta.url), 'utf8');
 
 function sheet(headerRow, headers, rows = []) {
-  const cells = new Map(), notes = new Map();
+  const cells = new Map(), notes = new Map(), merged = new Set();
+  let failNext = false;
   let max = headerRow + 5;
   const key = (r, c) => r + ':' + c;
   headers.forEach((h, i) => cells.set(key(headerRow, i + 1), h));
@@ -18,11 +19,18 @@ function sheet(headerRow, headers, rows = []) {
     return {
       getValue: () => cells.get(key(r, c)) ?? '', getValues: () => grid((a, b) => cells.get(key(a, b)) ?? ''),
       getNotes: () => grid((a, b) => notes.get(key(a, b)) ?? ''),
+      getFormulas: () => grid((a, b) => { const v = String(cells.get(key(a, b)) ?? ''); return v.startsWith('=') ? v : ''; }),
+      isPartOfMerge: () => grid((a, b) => merged.has(key(a, b))).flat().some(Boolean),
       setValue: (v) => cells.set(key(r, c), v), setFormula: (v) => cells.set(key(r, c), v), setNote: (v) => notes.set(key(r, c), v),
-      setValues: (values) => values.forEach((row, i) => row.forEach((v, j) => cells.set(key(r + i, c + j), v))),
+      setValues: (values) => {
+        if (failNext) { failNext = false; throw new Error('Service error'); }
+        values.forEach((row, i) => row.forEach((v, j) => cells.set(key(r + i, c + j), v)));
+      },
     };
   };
-  return { cells, notes, getRange: range, getMaxRows: () => max, insertRowsAfter: (_, n) => { max += n; },
+  return { cells, notes, merged, getRange: range, getMaxRows: () => max, insertRowsAfter: (_, n) => { max += n; },
+    getName: () => headers.includes('Clients Names') ? 'Pending List' : 'Backup Daily ChipsMe Record',
+    failOnce: () => { failNext = true; },
     getLastRow: () => Math.max(0, ...[...cells.keys()].map((k) => Number(k.split(':')[0]))),
     row: (r, n) => Array.from({ length: n }, (_, j) => cells.get(key(r, j + 1)) ?? '') };
 }
@@ -109,4 +117,46 @@ test('a missing tab or unexpected header stops everything', () => {
 test('unknown or malformed records are skipped', () => {
   const s = setup();
   assert.deepEqual(s.send([sale({ id: 'bad id' }), sale({ type: 'delete' }), null, sale({ id: 's2', date: 'x' })]).accepted, []);
+});
+
+// ── Review findings: never overwrite, never duplicate ──
+const payment = (o = {}) => ({ id: 'p1', type: 'payment', date: '2026-12-02', name: 'Ana', product: '', packets: 0,
+  amount: 500, paid: 0, gain: 0, ...o });
+
+test('a row with anything in it is never overwritten', () => {
+  const s = setup();
+  [[1, ''], [3, '=SUM(C6:C6)'], [6, 'TOTAL']].forEach(([c, v]) => s.pending.getRange(7, c).setValue(v));
+  assert.equal(s.send([payment()]).error, 'Row 7 in Pending List is not empty');
+  assert.deepEqual(s.pending.row(7, 6), ['', '', '=SUM(C6:C6)', '', '', 'TOTAL']);
+  s.record.getRange(12, 7).setFormula('=E12*25');
+  assert.equal(s.send([sale()]).error, 'Row 12 in Backup Daily ChipsMe Record is not empty');
+  assert.equal(s.record.row(12, 7)[6], '=E12*25');
+  assert.equal(s.record.row(12, 3)[2], '');
+});
+test('a pre-filled ID and date do not block a row, a merged cell does', () => {
+  const s = setup();
+  s.record.merged.add('12:5');
+  assert.match(s.send([sale()]).error, /not empty/);
+  s.record.merged.clear();
+  assert.deepEqual(s.send([sale()]).accepted, ['s1']);
+});
+test('a write that fails leaves no duplicate when it is sent again', () => {
+  const s = setup();
+  s.pending.failOnce();
+  assert.equal(s.send([payment()]).ok, false);
+  assert.deepEqual(s.send([payment()]).accepted, ['p1']);
+  assert.deepEqual(s.send([payment()]).accepted, ['p1']);
+  assert.equal(s.pending.row(7, 6)[1], 'Ana');
+  assert.equal(s.pending.getLastRow(), 7);
+});
+test('an overpaid sale lowers the debt in the pending list', () => {
+  const s = setup();
+  s.send([sale({ amount: 8000, paid: 10000 })]);
+  assert.deepEqual(s.pending.row(7, 6).slice(1), ['Ana', 8000, 10000, '=C7-D7', 'Overpaid']);
+  assert.equal(s.record.row(12, 12)[11], 'Approved');
+});
+test('an empty name is written as Walk-in, so the row stays taken', () => {
+  const s = setup();
+  s.send([sale({ id: 'a', name: '\u00a0' }), sale({ id: 'b' })]);
+  assert.deepEqual([s.record.row(12, 3)[2], s.record.row(13, 3)[2]], ['Walk-in', 'Ana']);
 });
