@@ -59,7 +59,7 @@ Then in the app: ChipsMe, Import, choose the file, check the names, confirm.
 |------|-----------|
 | `DATABASE_URL` | Added automatically when Neon is connected to the project |
 | `ANTHROPIC_API_KEY` | Commands and receipt scanner (optional; without it they say they aren't set up) |
-| `AI_ALLOWED_EMAILS` | Comma-separated account emails allowed to use AI features; empty means nobody |
+| `AI_ALLOWED_EMAILS` | Comma-separated emails allowed to use AI features; empty means nobody. List only emails that already have an account: sign-up does not verify them |
 | `GROQ_API_KEY` | Voice transcription (optional; without it the browser's speech recognition is used) |
 
 Select both Production and Preview for them, then redeploy. Set a monthly spend

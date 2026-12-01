@@ -1069,7 +1069,11 @@ var I18N = {
     'Something went wrong. Try again or use the other screens.': 'Un problème est survenu. Réessayez ou utilisez les autres écrans.',
     'The microphone is not allowed.': 'Le micro n’est pas autorisé.',
     'Nothing was heard.': 'Rien n’a été entendu.',
-    '{n} packets': '{n} paquets'
+    '{n} packets': '{n} paquets',
+    'Enter a valid date.': 'Saisissez une date valide.',
+    'Too long. Shorten it to 500 characters.': 'Trop long. Raccourcissez à 500 caractères.',
+    'Figures changed. Check and save again.': 'Les montants ont changé. Vérifiez puis enregistrez à nouveau.',
+    'Note': 'Remarque'
   }
 };
 

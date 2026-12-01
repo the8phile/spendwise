@@ -5,7 +5,8 @@ var CMD_LABEL = { sale: 'Sale', payment: 'Payment', restock: 'Restock', loss: 'L
   savings_deposit: 'Deposit', savings_withdraw: 'Withdrawal', personal_expense: 'Expense', personal_income: 'Income' };
 var CMD_PROBLEM = { person: 'Choose a person.', packets: 'Enter the number of packets.', amount: 'Enter a valid amount.',
   paid: 'Enter a valid amount.', remainder: 'The named packets are more than the total.',
-  stock: 'This is more than your recorded stock.', savings: 'This is more than your recorded savings.', product: 'Check the product.' };
+  stock: 'This is more than your recorded stock.', savings: 'This is more than your recorded savings.', product: 'Check the product.',
+  date: 'Enter a valid date.' };
 var cmd = cmdFresh('');
 var cmdStatus = null;     // { token, allowed, commands, voice } or { token, error }
 var cmdRecorder = null, cmdListener = null;
@@ -74,15 +75,32 @@ function cmdRowHtml(r, i, ctx) {
   if (spec.packets) html += cmdInput(i, 'packets', t('Packets'), isNaN(r.packets) ? '' : r.packets);
   if (spec.amount) html += cmdInput(i, 'amount', t('Amount'), isNaN(r.amount) ? '' : r.amount);
   if (spec.paid) html += cmdInput(i, 'paid', t('Paid now'), isNaN(r.paid) ? '' : r.paid);
-  if (r.kind === 'loss') html += '<div class="nr-desc">' + t('Amount') + ': ' + money(r.amount) + '</div>';
+  if (r.kind === 'loss') html += '<div class="nr-desc">' + t('Amount') + ': <span id="cmd-loss' + i + '">' + money(r.amount) + '</span></div>';
   if (spec.category) {
     html += cmdSelect(i, 'category', t('Category'), ctx.categories.map(function (k) { return cmdOption(k, catLabel(k), r.category, true); }).join(''))
       + cmdInput(i, 'label', t('Description'), r.label, 'text');
   }
   html += cmdInput(i, 'date', t('Date'), r.date, 'date');
-  var note = r.error || r.warn;
-  if (note) html += '<div style="color:var(--' + (r.error ? 'red' : 'text2') + ')">' + (r.error ? '⛔ ' : '⚠️ ') + t(CMD_PROBLEM[note]) + '</div>';
-  return html + '</div>';
+  if (r.note) html += cmdInput(i, 'note', t('Note'), r.note, 'text');   // saved with the record, so shown
+  return html + '<div id="cmd-note' + i + '" role="status" style="color:' + cmdColour(r) + '">' + cmdNote(r) + '</div></div>';
+}
+function cmdNote(r) { var note = r.error || r.warn; return note ? (r.error ? '⛔ ' : '⚠️ ') + t(CMD_PROBLEM[note]) : ''; }
+function cmdColour(r) { return r.error ? 'var(--red)' : 'var(--text2)'; }
+function cmdBlocked() { return cmd.busy || !cmd.rows.length || cmd.rows.some(function (r) { return r.error; }); }
+/* After an edit only figures, notes and the button change. Rebuilding the screen would
+ * move the cursor, cut a half-typed date short and swallow the tap on "Save all". */
+function cmdUpdate() {
+  CMD.check(cmd.rows, cmdContext());
+  cmd.rows.forEach(function (r, i) {
+    ['packets', 'amount', 'paid'].forEach(function (f) {
+      var el = document.getElementById('cmd-' + f + i);
+      if (el && el !== document.activeElement && !isNaN(r[f])) el.value = r[f];
+    });
+    var loss = document.getElementById('cmd-loss' + i), note = document.getElementById('cmd-note' + i);
+    if (loss) loss.textContent = money(r.amount);
+    note.textContent = cmdNote(r); note.style.color = cmdColour(r);
+  });
+  document.getElementById('cmd-save').disabled = cmdBlocked();
 }
 function cmdDraw() {
   if (!cmdActive()) return;
@@ -96,18 +114,17 @@ function cmdDraw() {
   }
   var ctx = cmdContext(), mic = cmdCanRecord() || cmdSR(), on = !!(cmdRecorder || cmdListener);
   if (cmd.rows.length) CMD.check(cmd.rows, ctx);
-  var blocked = cmd.busy || !cmd.rows.length || cmd.rows.some(function (r) { return r.error; });
   box.innerHTML = head
     + '<div class="card cm-form" style="margin-bottom:12px"><label class="f-label" for="cmd-text">' + t('What happened?') + '</label>'
     + '<textarea class="f-input" id="cmd-text" rows="3" maxlength="500" placeholder="' + t('Example: I sold 10 packets today: Ana 4') + '" oninput="cmd.text=this.value"></textarea>'
-    + '<div class="quick-row">' + cmQuick('ti-send', cmd.busy ? t('Reading…') : t('Send'), 'cmdSend()', true)
+    + '<div class="quick-row">' + cmQuick('ti-send', cmd.busy ? t('Reading…') : t('Send'), 'cmdPrime();cmdSend()', true)
     + (mic ? cmQuick(on ? 'ti-player-stop' : 'ti-microphone', on ? t('Stop') : t('Speak'), 'cmdMic()') : '') + '</div>'
     + (mic ? '' : '<div class="nr-desc">' + t('Voice is not available here. Use the microphone on your keyboard.') + '</div>')
     + '<label class="set-row">' + t('Read aloud') + '<span class="switch"><input type="checkbox"' + (cmdSpeakOn() ? ' checked' : '') + ' onchange="cmdSetSpeak(this.checked)"><span></span></span></label></div>'
     + (cmd.message ? '<div class="card" style="margin-bottom:12px" role="status">' + escHtml(cmd.message) + '</div>' : '')
     + (cmd.unclear ? '<div class="card" style="margin-bottom:12px" translate="no">' + escHtml(t('Not understood: {text}', { text: cmd.unclear })) + '</div>' : '')
     + cmd.rows.map(function (r, i) { return cmdRowHtml(r, i, ctx); }).join('')
-    + (cmd.rows.length ? '<button class="btn-primary" style="width:100%"' + (blocked ? ' disabled' : '') + ' onclick="cmdSave()">' + t('Save all') + '</button>' : '');
+    + (cmd.rows.length ? '<button id="cmd-save" class="btn-primary" style="width:100%"' + (cmdBlocked() ? ' disabled' : '') + ' onclick="cmdSave()">' + t('Save all') + '</button>' : '');
   document.getElementById('cmd-text').value = cmd.text;
   translateDom(box);
 }
@@ -118,8 +135,7 @@ function cmdEdit(i, field, value) {
   if (!r) return;
   if (field === 'packets') value = CM.parseQty(value);
   if (field === 'amount' || field === 'paid') value = CM.parseMoney(value);
-  if (field === 'date' && !(value && value <= today())) value = today();
-  CMD.edit(r, field, value); cmdDraw();
+  CMD.edit(r, field, value); cmdUpdate();
 }
 function cmdRemove(i) { cmd.rows.splice(i, 1); cmdDraw(); }
 
@@ -147,16 +163,20 @@ function cmdSummary(rows) {
 async function cmdSend() {
   cmdMine();
   var text = cmd.text.trim(), mine = cmd;
-  if (!text || cmd.busy || cmdWhyNot()) return;
+  if (!text || cmd.busy || cmdRecorder || cmdWhyNot()) return;
+  // Never cut a command short: "paid 15000" must not become "paid 15".
+  if (text.length > 500) { cmd.rows = []; cmd.unclear = ''; cmd.message = t('Too long. Shorten it to 500 characters.'); return cmdDraw(); }
   cmd.busy = true; cmd.message = ''; cmd.unclear = ''; cmd.rows = []; cmdDraw();
   var ctx = cmdContext(), s = mnSettings();
   var name = function (v) { return unescHtml(String(v)).slice(0, 100); };
+  // A category with an over-long id would make the server refuse every command.
+  var cats = ctx.categories.filter(function (k) { return k.length <= 64; }).slice(0, 100);
   try {
     var out = await api('POST', '/ai/command', {
-      text: text.slice(0, 500), today: ctx.today, language: currentLang() === 'fr' ? 'fr' : 'en',
+      text: text, today: ctx.today, language: currentLang() === 'fr' ? 'fr' : 'en',
       products: ctx.products.slice(0, 50).map(function (p) { return { key: p.product_key, name: name(p.name) }; }),
       people: ctx.contacts.slice(0, 1000).map(function (c) { return c.name.slice(0, 100); }),
-      categories: ctx.categories.slice(0, 100).map(function (k) { return { key: k, name: name(catLabel(k)) }; }),
+      categories: (cats.length ? cats : ['other']).map(function (k) { return { key: k, name: name(catLabel(k)) }; }),
       venture_name: name(s.venture_name), savings_name: name(s.savings_name) });
     if (cmd !== mine || mine.account !== prefsAccount()) return;
     cmd.rows = CMD.draft(out.actions, cmdContext());
@@ -171,6 +191,13 @@ async function cmdSend() {
 }
 function cmdSave() {
   if (cmd.account !== prefsAccount() || cmd.busy || !cmd.rows.length) return cmdDraw();
+  // Data may have synced in since the preview was drawn: save only what is on screen.
+  var shown = JSON.stringify(cmd.rows);
+  CMD.check(cmd.rows, cmdContext());
+  if (JSON.stringify(cmd.rows) !== shown) {
+    cmd.message = t('Figures changed. Check and save again.');
+    toast(cmd.message, '⚠️'); return cmdDraw();
+  }
   var out = CMD.records(cmd.rows, cmdContext(), cmId);
   if (!out) return cmdDraw();
   var spoken = cmdSummary(cmd.rows), count = out.entries.length + out.expenses.length;
@@ -198,7 +225,10 @@ function cmdSpeakOn() { try { return localStorage.getItem('sw_speak') === '1'; }
 function cmdSetSpeak(on) {
   try { localStorage.setItem('sw_speak', on ? '1' : '0'); } catch (e) {}
   if (!on && window.speechSynthesis) speechSynthesis.cancel();
+  cmdPrime();
 }
+/* iPhone Safari speaks after a network wait only if speech first started on a tap. */
+function cmdPrime() { if (cmdSpeakOn() && window.speechSynthesis) speechSynthesis.speak(new SpeechSynthesisUtterance('')); }
 function cmdSpeak(text) {
   if (!text || !cmdSpeakOn() || !window.speechSynthesis) return;
   speechSynthesis.cancel();
@@ -213,6 +243,7 @@ function cmdStopMic(cancel) {
 function cmdMic() {
   if (cmdRecorder || cmdListener) return cmdStopMic(false);
   if (cmd.busy) return;
+  cmdPrime();
   if (cmdCanRecord()) cmdRecord(); else cmdListen();
 }
 var cmdAsking = false;   // waiting for the microphone permission
@@ -224,7 +255,7 @@ async function cmdRecord() {
   catch (e) { cmd.message = t('The microphone is not allowed.'); return cmdDraw(); }
   finally { cmdAsking = false; }
   var release = function () { stream.getTracks().forEach(function (x) { x.stop(); }); };
-  if (cmd !== mine || !cmdActive()) return release();
+  if (cmd !== mine || cmd.busy || !cmdActive()) return release();
   var type = ['audio/webm', 'audio/mp4', 'audio/ogg'].find(function (m) { return MediaRecorder.isTypeSupported(m); });
   var rec = new MediaRecorder(stream, type ? { mimeType: type } : {}), parts = [];
   var timer = setTimeout(function () { if (rec.state !== 'inactive') rec.stop(); }, 60000);
@@ -258,7 +289,7 @@ function cmdListen() {
   if (!Recognition) return;
   var r = new Recognition();
   r.lang = cmdLang(); r.interimResults = false;
-  r.onresult = function (e) { if (cmd === mine) { cmd.text = e.results[0][0].transcript.slice(0, 500); cmdSend(); } };
+  r.onresult = function (e) { if (cmd === mine && !cmd.busy) { cmd.text = e.results[0][0].transcript; cmdSend(); } };
   r.onerror = function (e) {
     if (cmd !== mine || e.error === 'aborted') return;
     cmd.message = e.error === 'not-allowed' ? t('The microphone is not allowed.') : t('Nothing was heard.');
