@@ -6,3 +6,4 @@ httpx
 pytest
 uvicorn
 python-multipart
+pywebpush>=2.0
