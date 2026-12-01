@@ -1108,6 +1108,30 @@ function sheetsAuto() {
 }
 ```
 
+Also in `sheetsDraw`, show this card first when an address is saved and sync is off, so turning sync back on (for example after Clear sheet) is one tap:
+
+```js
+  var paused = d.url && !d.enabled ? '<div class="card cm-form" style="margin-bottom:12px"><div>' + t('Sync is off. Your sheet is not updated.') + '</div><button class="btn-primary" style="width:100%"' + off + ' onclick="sheetsTurnOn()">' + t('Turn sync on') + '</button></div>' : '';
+```
+
+and add:
+
+```js
+function sheetsTurnOn() {
+  return sheetsDo(function (s) {
+    return sheetsThen(async function () {
+      s.form = null;
+      var data = await sheetsCall('PUT', '/sheets', { url: s.data.url, enabled: true });
+      if (!data) return;
+      var out = await sheetsCall('POST', '/sheets/send', { force: true });
+      if (out) s.message = out.empty ? t('Sync is on. Nothing to send yet.') : t('Sync is on. Sheet updated.');
+    });
+  });
+}
+```
+
+French: `Sync is off. Your sheet is not updated.`, `Turn sync on`, `Sync is on. Nothing to send yet.`, `Sync is on. Sheet updated.`
+
 - [ ] **Step 4: Run** `node --test test_sheets_ui.mjs` and `node --test test_loadorder.mjs`. Expected: PASS.
 - [ ] **Step 5: Commit** `git add public/sheets-ui.js test_sheets_ui.mjs` with message `Debounce the sheet send and add Clear sheet`.
 

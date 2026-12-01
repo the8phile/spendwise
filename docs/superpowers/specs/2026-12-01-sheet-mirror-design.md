@@ -82,6 +82,8 @@ A "Clear sheet" button empties the `SW` tabs.
 - It asks for confirmation first.
 - Only tabs the website created are emptied. The tabs stay, and so does their mark.
 - Sync is switched off afterwards, so the tabs stay empty until the owner turns it on again.
+- Whenever an address is saved and sync is off, the screen says so and shows a "Turn sync on"
+  button. It switches sync on and rewrites the tabs at once.
 - Nothing in the app is deleted.
 - `POST /api/sheets/clear` does this. A send built before the clear is ignored by the script.
 
