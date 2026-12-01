@@ -29,7 +29,7 @@ var MN = (function () {
   }
   function savings(entries) {
     var s = of(entries, 'savings');
-    return CM.round(total(s, 'deposit') - total(s, 'withdraw'));
+    return CM.round(total(s, 'deposit') + total(s, 'cashback') - total(s, 'withdraw'));
   }
   /* Starting balance plus changes after it was set: later date, or same day and created later. */
   function personal(entries, expenses) {

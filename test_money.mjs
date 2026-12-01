@@ -73,3 +73,8 @@ test('the app never builds a date key from UTC', () => {
   const html = readFileSync(new URL('./public/index.html', import.meta.url), 'utf8');
   assert.deepEqual(html.match(/toISOString\(\)\s*\.(slice|split|substr)/g) || [], []);
 });
+test('cashback adds to savings and leaves personal money alone', () => {
+  const rows = [e('savings', 'deposit', { amount: 1000 }), e('savings', 'cashback', { amount: 0.1 }), e('savings', 'cashback', { amount: 0.2 })];
+  assert.equal(MN.savings(rows), 1000.3);
+  assert.equal(MN.personal(rows, []), -1000);
+});

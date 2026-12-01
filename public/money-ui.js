@@ -2,7 +2,7 @@
  * come from MN and CM. Settings come from mnSettings() (a synced preference). */
 var MN_PAGE_IDS = ['money', 'venture', 'savings', 'money-settings'];
 var MN_LABEL = { venture_cash: 'Opening cash', income: 'Income', cost: 'Cost', capital_repay: 'Capital repayment',
-  deposit: 'Deposit', withdraw: 'Withdrawal' };
+  deposit: 'Deposit', withdraw: 'Withdrawal', cashback: 'Cashback' };
 
 // ── Helpers ──
 function mnRows() { return cmStore.rows('entries'); }
@@ -41,6 +41,12 @@ function mnItem(label, value, action) {
   return '<button class="set-row" onclick="' + action + '">' + label + '<span class="set-val">' + cmMoneyText(value) + '</span><i class="ti ti-chevron-right" aria-hidden="true"></i></button>';
 }
 function mnLine(label, value) { return '<div class="set-row">' + label + '<span class="set-val">' + value + '</span></div>'; }
+/* Cashback comes in cents: show them when a savings figure is not whole. */
+function mnExact(n) {
+  var currency = (typeof USER_PROFILE !== 'undefined' && USER_PROFILE.currency) || 'FCFA';
+  if (Math.round(n) === n || currency !== 'FCFA') return cmMoneyText(n);
+  return (n < 0 ? '−' : '') + 'FCFA ' + Math.abs(n).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
 function mnUnsynced() {
   return cloudSignedIn() && cmStore.unsynced() ? '<div class="card" style="margin-bottom:12px">' + t('{n} changes are not synced yet.', { n: cmStore.unsynced() }) + '</div>' : '';
 }
@@ -49,7 +55,7 @@ function mnList(entity) {
   if (!rows.length) return '<div class="card">' + t('No records yet.') + '</div>';
   var more = rows.length - 200;   // ponytail: newest 200 only; add paging if needed
   return '<div class="set-list">' + rows.slice(0, 200).map(function (e) {
-    return '<div class="notif-row"><div style="flex:1;min-width:0"><div class="nr-title">' + t(MN_LABEL[e.entry_type] || e.entry_type) + '</div><div class="nr-desc">' + (e.date ? escHtml(e.date) : t('Undated')) + '</div></div><div style="text-align:right">' + money(e.amount)
+    return '<div class="notif-row"><div style="flex:1;min-width:0"><div class="nr-title">' + t(MN_LABEL[e.entry_type] || e.entry_type) + '</div><div class="nr-desc">' + (e.date ? escHtml(e.date) : t('Undated')) + '</div></div><div style="text-align:right">' + (entity === 'savings' ? mnExact(e.amount) : money(e.amount))
       + '<br><button class="text-link" onclick="cmDelete(\'' + escHtml(e.offline_id) + '\')">' + t('Delete') + '</button></div></div>';
   }).join('') + (more > 0 ? '<div class="notif-row nr-desc">' + t('{n} older records not shown', { n: more }) + '</div>' : '') + '</div>';
 }
@@ -130,7 +136,7 @@ CM_PAGES.venture = function () {
 CM_PAGES.savings = function () {
   document.getElementById('pt').innerHTML = mnName('savings');
   document.getElementById('mn-savings').innerHTML = cmHead(mnName('savings'), 'money') + mnUnsynced()
-    + '<div class="summary-strip">' + cmCard(t('Total saved'), cmMoneyText(MN.savings(mnRows())), 's-card-income') + '</div>'
+    + '<div class="summary-strip">' + cmCard(t('Total saved'), mnExact(MN.savings(mnRows())), 's-card-income') + '</div>'
     + '<div class="quick-row">' + cmQuick('ti-plus', t('Deposit'), "mnRecord('savings','deposit')", true)
     + cmQuick('ti-minus', t('Withdraw'), "mnRecord('savings','withdraw')") + '</div>' + mnList('savings');
 };
