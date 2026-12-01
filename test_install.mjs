@@ -33,3 +33,7 @@ test('the worker shows pushed messages and opens the app on a tap', () => {
   assert.match(worker, /addEventListener\('push'[\s\S]*showNotification/);
   assert.match(worker, /addEventListener\('notificationclick'/);
 });
+test('the two daily jobs are scheduled for 08:00 and 20:00 in Cameroon', () => {
+  const config = JSON.parse(readFileSync(new URL('./vercel.json', import.meta.url), 'utf8'));
+  assert.deepEqual(config.crons, [{ path: '/api/cron/morning', schedule: '0 7 * * *' }, { path: '/api/cron/evening', schedule: '0 19 * * *' }]);
+});

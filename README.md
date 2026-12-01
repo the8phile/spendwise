@@ -17,6 +17,8 @@ public/sheets-script.gs   Apps Script that writes the website's tabs
 public/manifest.json      install settings (icons in public/icons/)
 app.py                    FastAPI backend: accounts, sync, receipt scanner, AI routes
 sheet_tables.py           builds the tables written to the sheet
+notify.py                 web push and the daily messages
+public/notify-ui.js       phone notifications screen
 test_app.py               backend tests
 test_*.mjs                frontend tests
 tools/i18n_extract.py     lists strings missing a French translation
@@ -49,6 +51,8 @@ vercel.json               Vercel settings (FastAPI preset, headers)
   customers, stock and money, monthly, overview) after each change, and can
   clear them. Other tabs are never touched. Nothing is read from the sheet.
 - Installable on phones; works offline and reports what is still waiting.
+- Phone notifications: daily savings cashback added each morning and a ChipsMe
+  summary each evening. On an iPhone the app must be on the Home Screen.
 
 ### Importing the ChipsMe spreadsheet
 
@@ -78,6 +82,7 @@ in the `SW ` tabs: they are rewritten. Try it on a test sheet first.
 | `ANTHROPIC_API_KEY` | Commands and receipt scanner (optional; without it they say they aren't set up) |
 | `AI_ALLOWED_EMAILS` | Comma-separated emails allowed to use AI features; empty means nobody. List only emails that already have an account: sign-up does not verify them |
 | `GROQ_API_KEY` | Voice transcription (optional; without it the browser's speech recognition is used) |
+| `CRON_SECRET` | The two daily jobs (without it they refuse to run); a long random value |
 
 Select both Production and Preview for them, then redeploy. Set a monthly spend
 limit in the Anthropic console.
@@ -106,6 +111,7 @@ node --test test_money.mjs
 node --test test_commands.mjs
 node --test test_sheets_script.mjs
 node --test test_sheets_ui.mjs
+node --test test_notify_ui.mjs
 node --test test_install.mjs
 python tools/i18n_extract.py
 ```
