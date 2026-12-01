@@ -694,7 +694,7 @@ test('the server key is decoded to bytes', () => {
 });
 test('turning on subscribes and tells the server the language', async () => {
   const s = setup();
-  s.ctx.push.data = { public_key: 'AQIDBA' };
+  s.ctx.pushMine().data = { public_key: 'AQIDBA' };
   await s.ctx.pushOn();
   assert.deepEqual(s.calls, ['subscribe', 'POST /push/subscribe']);
   assert.equal(s.ctx.lastBody.lang, 'fr');
@@ -702,7 +702,7 @@ test('turning on subscribes and tells the server the language', async () => {
 });
 test('a refused permission subscribes nothing', async () => {
   const s = setup({ permission: 'denied' });
-  s.ctx.push.data = { public_key: 'AQIDBA' };
+  s.ctx.pushMine().data = { public_key: 'AQIDBA' };
   await s.ctx.pushOn();
   assert.deepEqual(s.calls, []);
 });
@@ -766,7 +766,7 @@ async function pushDo(work) {
   s.busy = false; pushDraw();
 }
 function pushOn() {
-  if (!push.data) return;
+  if (!pushMine().data) return;
   var asked = Notification.requestPermission();   // iPhone asks only from inside the tap
   return pushDo(async function (s) {
     if (await asked !== 'granted') { s.message = t('Notifications were not allowed. Allow them in your phone settings.'); return; }
