@@ -7,10 +7,10 @@ import html, json, pathlib, re, subprocess, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = (ROOT / "public/index.html").read_text(encoding="utf-8")
 # Screens kept in their own file: only their t() calls count (wrapped so the markup passes skip them).
-for name in ("chipsme-ui.js", "money-ui.js", "commands-ui.js"):
+for name in ("chipsme-ui.js", "money-ui.js", "commands-ui.js", "sheets-ui.js"):
     SRC += "<script>" + (ROOT / "public" / name).read_text(encoding="utf-8") + "</script>"
 ALLOW = {"SpendWise", "MTN MoMo", "Orange Money", "Mobile Money", "FCFA", "XAF", "USD", "EUR",
-         "GBP", "NGN", "GHS", "KES", "English", "Français", "ChipsMe"}
+         "GBP", "NGN", "GHS", "KES", "English", "Français", "ChipsMe", "Google Sheets"}
 
 def has_words(s):
     return re.search(r"[A-Za-z]{2}", s) is not None

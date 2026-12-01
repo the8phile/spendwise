@@ -1714,6 +1714,7 @@ body.is-offline { margin-top: 40px; }
 <script src="chipsme-ui.js"></script>
 <script src="money-ui.js"></script>
 <script src="commands-ui.js"></script>
+<script src="sheets-ui.js"></script>
 <!-- ═══ CLOUD SYNC: SpendWise API (app.py on Vercel, Neon Postgres) ═══ -->
 <script>
 // Every cloud call goes to the same-origin /api routes served by app.py.
@@ -2023,7 +2024,7 @@ function cloudRefreshViews() {
   [updateGreeting, syncBadges, runDetector, invalidatePlanner, renderQuickAdd]
     .forEach(function(fn) { try { fn(); } catch (e) {} });
   var active = document.querySelector('.page.active');
-  var forms = ['p-edit-profile', 'p-security', 'p-chips-sale', 'p-chips-contact', 'p-chips-stock', 'p-chips-import', 'p-money-settings', 'p-command'];
+  var forms = ['p-edit-profile', 'p-security', 'p-chips-sale', 'p-chips-contact', 'p-chips-stock', 'p-chips-import', 'p-money-settings', 'p-command', 'p-sheets'];
   if (active && forms.indexOf(active.id) >= 0) translateDom();   // don't wipe in-progress input
   else if (active) { try { nav(active.id.slice(2), null); } catch (e) {} }   // re-render + translate
 }
@@ -3148,6 +3149,7 @@ function cloudRefreshViews() {
 </div>
 <!-- ══════════════════ CHIPSME ══════════════════ -->
 <div id="p-command" class="page"><div class="form-narrow" id="cmd-box"></div></div>
+<div id="p-sheets" class="page"><div class="form-narrow" id="sheets-box"></div></div>
 <div id="p-money" class="page"><div class="form-narrow" id="mn-overview"></div></div>
 <div id="p-venture" class="page"><div class="form-narrow" id="mn-venture"></div></div>
 <div id="p-savings" class="page"><div class="form-narrow" id="mn-savings"></div></div>
@@ -3471,6 +3473,7 @@ const PINFO = {
   security:       {title:'Security & Password', sub:'Keep your account safe'},
   language:       {title:'Language',            sub:'Choose the app language'},
   command:          {title:'Command',             sub:'Type or say what happened'},
+  sheets:           {title:'Google Sheets',       sub:'Send ChipsMe records to your sheet'},
   money:            {title:'Overview',            sub:'All your money in one place'},
   venture:          {title:'Second business',     sub:'Income, costs and capital'},
   savings:          {title:'Savings',             sub:'Deposits and withdrawals'},
@@ -3512,7 +3515,7 @@ function nav(id, el) {
   if (id==='notifications') renderNotifications();
   if (id==='security') renderSecurity();
   if (id==='language') renderLanguage();
-  if ((id.indexOf('chips') === 0 || MN_PAGE_IDS.indexOf(id) >= 0 || id === 'command') && typeof cmRender === 'function') cmRender(id);
+  if ((id.indexOf('chips') === 0 || MN_PAGE_IDS.indexOf(id) >= 0 || id === 'command' || id === 'sheets') && typeof cmRender === 'function') cmRender(id);
   try { setMobTab(id); } catch (e) {}
   translateDom();
 }
@@ -6490,7 +6493,7 @@ function saveEditProfile() {
 }
 
 var PROFILE_PAGES = ['profile', 'edit-profile', 'security', 'language', 'categories', 'budgets', 'planner', 'story', 'detector',
-  'money', 'venture', 'savings', 'money-settings',
+  'money', 'venture', 'savings', 'money-settings', 'sheets',
   'chips', 'chips-sale', 'chips-contacts', 'chips-contact', 'chips-stock', 'chips-history', 'chips-import'];
 
 document.getElementById('f-date').value = today();
