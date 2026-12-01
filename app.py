@@ -116,6 +116,9 @@ SCHEMA = [
     """CREATE TABLE IF NOT EXISTS push_sent (
         user_id TEXT NOT NULL, kind TEXT NOT NULL, day TEXT NOT NULL,
         PRIMARY KEY (user_id, kind, day))""",
+    """CREATE TABLE IF NOT EXISTS home_boxes (
+        user_id TEXT PRIMARY KEY, key_hash TEXT UNIQUE NOT NULL, summary TEXT NOT NULL,
+        saved_at TEXT NOT NULL)""",
 ]
 
 def add_missing_columns(eng) -> None:
@@ -272,6 +275,7 @@ def change_password(body: PasswordChangeIn, user: User):
         )
         # A signed-out phone must also stop receiving figures; this one registers again when opened.
         conn.execute(text("DELETE FROM push_devices WHERE user_id = :u"), {"u": user["id"]})
+        conn.execute(text("DELETE FROM home_boxes WHERE user_id = :u"), {"u": user["id"]})
     return Response(status_code=204)
 
 
@@ -1162,6 +1166,99 @@ def cron(job: Literal["morning", "evening"], authorization: Annotated[str | None
             logging.exception("%s job failed for one account", job)
             failed += 1
     return {"day": day, "accounts": len(users), "done": done, "failed": failed}
+
+
+# ── iPhone Home Screen box ───────────────────────────────────────────────────
+# A script on the phone reads a few totals with its own key, which can do nothing else.
+
+Total = Annotated[float, Field(ge=-1e15, le=1e15, allow_inf_nan=False)]
+
+
+class BoxSummaryIn(BaseModel):
+    """What only the app works out; the numbers its money screens show."""
+    net: Total
+    savings: Total
+    owed: Total
+    month: str = Field(pattern=r"^\d{4}-\d{2}$")
+    month_earned: Total
+    month_cashback: Total
+
+
+def box_state(user_id: str) -> dict:
+    with engine.connect() as conn:
+        saved = one_value(conn, "SELECT saved_at FROM home_boxes WHERE user_id = :u", u=user_id)
+    return {"on": saved is not None, "saved_at": saved or ""}
+
+
+@app.get("/api/box")
+def box_get(user: User):
+    return box_state(user["id"])
+
+
+@app.post("/api/box")
+def box_make(user: User):
+    """A new key stops the one before it. It is returned this once; only its hash is kept."""
+    key = secrets.token_urlsafe(32)
+    with engine.begin() as conn:
+        conn.execute(text(
+            "INSERT INTO home_boxes (user_id, key_hash, summary, saved_at) VALUES (:u, :h, '', '') "
+            "ON CONFLICT (user_id) DO UPDATE SET key_hash = excluded.key_hash"),
+            {"u": user["id"], "h": sha256_hex(key)})
+    return {"key": key}
+
+
+@app.delete("/api/box")
+def box_delete(user: User):
+    with engine.begin() as conn:
+        conn.execute(text("DELETE FROM home_boxes WHERE user_id = :u"), {"u": user["id"]})
+    return box_state(user["id"])
+
+
+@app.put("/api/box/summary")
+def box_summary(body: BoxSummaryIn, user: User):
+    with engine.begin() as conn:
+        saved = conn.execute(text("UPDATE home_boxes SET summary = :s, saved_at = :t WHERE user_id = :u"),
+                             {"s": json.dumps(body.model_dump()), "t": now(), "u": user["id"]}).rowcount
+    if not saved:
+        raise HTTPException(409, "The box is off")
+    return {"ok": True}
+
+
+def box_figures(conn, user_id: str, saved: dict, day: str) -> dict:
+    """The app's summary, brought up to date with what the server can read for itself."""
+    savings = round(savings_balance(conn, user_id), 2)
+    net = round(saved["net"] - saved["savings"] + savings, 2)
+    cashback = ("FROM ledger_entries WHERE user_id = :u AND entity = 'savings' "
+                "AND entry_type = 'cashback' AND deleted = 0 ")
+    last = one_value(conn, "SELECT amount " + cashback + "ORDER BY date DESC LIMIT 1", u=user_id)
+    change = percent = None
+    if saved["month"] == day[:7]:
+        added = one_value(conn, "SELECT COALESCE(SUM(amount), 0) " + cashback + "AND date LIKE :m",
+                          u=user_id, m=day[:7] + "%")
+        change = round(saved["month_earned"] - saved["month_cashback"] + added, 2)
+        before = round(net - change, 2)
+        if before > 0:
+            percent = round(change / before * 100, 1)
+    return {"day": day, "net": net, "change": change, "percent": percent,
+            "today": day_figures(conn, user_id, day), "owed": saved["owed"], "savings": savings,
+            "last_cashback": last or 0}
+
+
+@app.get("/api/box/view")
+def box_view(response: Response, authorization: Annotated[str | None, Header()] = None):
+    scheme, _, key = (authorization or "").partition(" ")
+    with engine.connect() as conn:
+        row = None
+        if scheme.lower() == "bearer" and key.strip():
+            row = conn.execute(text("SELECT user_id, summary, saved_at FROM home_boxes WHERE key_hash = :h"),
+                               {"h": sha256_hex(key.strip())}).mappings().first()
+        if row is None:
+            raise HTTPException(401, "This script no longer works")
+        if not row["summary"]:
+            raise HTTPException(409, "Open SpendWise once, then try again")
+        response.headers["Cache-Control"] = "no-store"
+        figures = box_figures(conn, row["user_id"], json.loads(row["summary"]), local_day())
+    return {**figures, "saved_at": row["saved_at"]}
 
 
 # ── Local dev only ───────────────────────────────────────────────────────────

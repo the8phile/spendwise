@@ -1008,3 +1008,93 @@ def test_money_saved_today_earns_from_tomorrow(token, pushed):
     dated(token, "a", "deposit", 100000, srv.local_day())
     cashback_on(token)
     assert cron("morning").json()["done"] == 0
+
+
+# ── Home Screen box ──────────────────────────────────────────────────────────
+
+BOX_SUMMARY = {"net": 1000, "savings": 400, "owed": 50, "month": "2026-03",
+               "month_earned": 100, "month_cashback": 0}
+
+
+def box_key(token):
+    return client.post("/api/box", headers=auth(token)).json()["key"]
+
+
+def box_view(key):
+    return client.get("/api/box/view", headers=auth(key))
+
+
+def box_save(token, **changes):
+    return client.put("/api/box/summary", headers=auth(token), json={**BOX_SUMMARY, **changes})
+
+
+def test_box_key_is_made_replaced_and_turned_off(token):
+    h = auth(token)
+    assert client.get("/api/box", headers=h).json() == {"on": False, "saved_at": ""}
+    assert box_save(token).status_code == 409
+    first = box_key(token)
+    assert box_view(first).status_code == 409                      # nothing saved yet
+    assert box_save(token).status_code == 200
+    assert client.get("/api/box", headers=h).json()["saved_at"]
+    second = box_key(token)
+    assert box_view(first).status_code == 401
+    assert box_view(second).status_code == 200                     # the summary stays
+    assert box_view(second).headers["cache-control"] == "no-store"
+    with srv.engine.connect() as conn:
+        assert second not in conn.execute(text("SELECT key_hash FROM home_boxes")).scalars().all()
+    assert client.delete("/api/box", headers=h).json() == {"on": False, "saved_at": ""}
+    assert box_view(second).status_code == 401
+
+
+def test_a_new_password_stops_the_box(token):
+    key = box_key(token)
+    box_save(token)
+    r = client.post("/api/auth/password", headers=auth(token),
+                    json={"current_password": "secret1", "new_password": "secret2"})
+    assert r.status_code == 204 and box_view(key).status_code == 401
+
+
+def test_box_key_and_sign_in_do_not_swap_and_accounts_stay_apart(token):
+    key = box_key(token)
+    box_save(token, savings=0)
+    assert box_view(token).status_code == 401
+    assert client.get("/api/box/view").status_code == 401
+    assert client.get("/api/ledger", headers=auth(key)).status_code == 401
+    assert [client.get("/api/box").status_code, client.post("/api/box").status_code,
+            client.delete("/api/box").status_code,
+            client.put("/api/box/summary", json=BOX_SUMMARY).status_code] == [401] * 4
+    other = signup().json()["token"]
+    other_key = box_key(other)
+    box_save(other, net=9, savings=0)
+    assert box_view(other_key).json()["net"] == 9 and box_view(key).json()["net"] == 1000
+
+
+def test_box_summary_takes_only_numbers_and_a_month(token):
+    box_key(token)
+    for bad in ({"net": "x"}, {"owed": None}, {"month": "2026-3"}):
+        assert box_save(token, **bad).status_code == 422
+    for number in (float("inf"), float("nan")):
+        with pytest.raises(ValueError):
+            srv.BoxSummaryIn(**{**BOX_SUMMARY, "net": number})
+
+
+def test_box_figures_follow_the_records(token, monkeypatch):
+    monkeypatch.setattr(srv, "local_day", lambda: "2026-03-02")
+    key = box_key(token)
+    dated(token, "d", "deposit", 400, "2026-03-01")
+    box_save(token)
+    dated(token, "c", "cashback", 20, "2026-03-02")                # added after the app saved
+    client.put("/api/ledger", headers=auth(token), json=[
+        {"offline_id": "s", "entry_type": "sale", "product_key": "max", "quantity": 2, "amount": 4000,
+         "unit_profit": 200, "date": "2026-03-02"},
+        {"offline_id": "l", "entry_type": "loss", "amount": 100, "date": "2026-03-02"}])
+    out = box_view(key).json()
+    assert out.pop("saved_at")
+    assert out == {"day": "2026-03-02", "net": 1020, "change": 120, "percent": 13.3, "owed": 50,
+                   "savings": 420, "last_cashback": 20,
+                   "today": {"sales_count": 1, "packets": 2, "sales": 4000, "profit": 300, "losses": 100}}
+    box_save(token, net=100, savings=420, month_cashback=20)       # nothing held before the earnings
+    assert (box_view(key).json()["change"], box_view(key).json()["percent"]) == (100, None)
+    monkeypatch.setattr(srv, "local_day", lambda: "2026-04-01")
+    april = box_view(key).json()
+    assert (april["change"], april["percent"], april["today"]["sales_count"]) == (None, None, 0)
