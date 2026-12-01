@@ -86,3 +86,9 @@ def test_send_never_raises_and_never_calls_another_address(monkeypatch):
     assert notify.send(key, {**device(), "p256dh": "bad"}, "T", "B") == "failed"
     assert notify.send(key, device("https://evil.example/x"), "T", "B") == "gone"
     assert calls == [APPLE]
+
+
+def test_a_zero_that_rounds_from_below_shows_no_minus():
+    box = {"net": -0.0001, "change": -0.0, "percent": None, "owed": 0, "savings": 0, "last_cashback": 0,
+           "today": {"sales_count": 0, "losses": 0}}
+    assert notify.box_message("en", box, "01/01 08:00").split("\n")[:2] == ["Net worth: 0 FCFA", "This month: +0 FCFA"]

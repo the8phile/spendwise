@@ -78,7 +78,7 @@ def box_message(lang: str, box: dict, saved: str) -> str:
     fr = lang == "fr"
 
     def money(value: float) -> str:
-        return f"{amount(value)} FCFA"
+        return f"{amount(round(value, 2) + 0.0)} FCFA"   # never "-0"
 
     def gain(value: float) -> str:
         return ("+" if value >= 0 else "") + money(value)
