@@ -802,3 +802,151 @@ def test_missing_cash_record_is_accepted_for_chipsme_only(token):
     short = {"offline_id": "k1", "entry_type": "cash_short", "amount": 10, "contact_id": "me"}
     assert client.put("/api/ledger", headers=h, json=[short]).status_code == 200
     assert client.put("/api/ledger", headers=h, json=[{**short, "entity": "savings"}]).status_code == 422
+
+
+# ── Notifications and cashback ───────────────────────────────────────────────
+
+APPLE = "https://web.push.apple.com/"
+
+
+def subscribe(token, name="d1", lang="en"):
+    return client.post("/api/push/subscribe", headers=auth(token), json={
+        "endpoint": APPLE + name, "keys": {"p256dh": "p" * 87, "auth": "a" * 22}, "lang": lang,
+        "expirationTime": None})
+
+
+@pytest.fixture
+def pushed(monkeypatch):
+    """Records what would be sent; results can be set per address."""
+    sent, results = [], {}
+
+    def fake(key, device, title, body):
+        sent.append((device["endpoint"], title, body))
+        return results.get(device["endpoint"], "sent")
+
+    monkeypatch.setattr(srv.notify, "send", fake)
+    monkeypatch.setenv("CRON_SECRET", "cron-test-secret")
+    with srv.engine.begin() as conn:   # other tests' accounts must not take part
+        for table in ("push_devices", "push_sent"):
+            conn.execute(text(f"DELETE FROM {table}"))
+        conn.execute(text("DELETE FROM prefs WHERE key = 'cashback'"))
+    return SimpleNamespace(sent=sent, results=results)
+
+
+def cron(job, secret="cron-test-secret"):
+    return client.get(f"/api/cron/{job}", headers={"Authorization": f"Bearer {secret}"})
+
+
+def savings(token, *records):
+    client.put("/api/ledger", headers=auth(token), json=[
+        {"offline_id": oid, "entity": "savings", "entry_type": kind, "amount": value, "date": "2026-01-01"}
+        for oid, kind, value in records])
+
+
+def cashback_rows(token):
+    return [r for r in client.get("/api/ledger", headers=auth(token)).json() if r["entry_type"] == "cashback"]
+
+
+def cashback_on(token, rate=3.5, enabled=True):
+    return client.put("/api/push/cashback", headers=auth(token), json={"enabled": enabled, "rate": rate})
+
+
+def test_push_settings(token, pushed):
+    h = auth(token)
+    first = client.get("/api/push", headers=h).json()
+    assert first["devices"] == 0 and first["cashback"] == {"enabled": False, "rate": 0}
+    assert len(first["public_key"]) > 80 and client.get("/api/push", headers=h).json()["public_key"] == first["public_key"]
+    assert cashback_on(token, rate=0).status_code == 422 and cashback_on(token, rate=101).status_code == 422
+    assert cashback_on(token).status_code == 200
+    assert client.get("/api/push", headers=h).json()["cashback"] == {"enabled": True, "rate": 3.5}
+    assert "cashback" not in client.get("/api/prefs", headers=h).json()
+    assert client.get("/api/push").status_code == 401
+
+
+def test_push_devices_are_limited_validated_and_move_with_the_login(token, pushed):
+    bad = client.post("/api/push/subscribe", headers=auth(token), json={
+        "endpoint": "https://evil.example/x", "keys": {"p256dh": "p" * 87, "auth": "a" * 22}})
+    assert bad.status_code == 422
+    for i in range(7):
+        assert subscribe(token, f"d{i}").status_code == 200
+    assert client.get("/api/push", headers=auth(token)).json()["devices"] == 5
+    other = signup().json()["token"]
+    subscribe(other, "d6")
+    assert client.get("/api/push", headers=auth(token)).json()["devices"] == 4
+    client.post("/api/push/unsubscribe", headers=auth(token), json={"endpoint": APPLE + "d6"})
+    assert client.get("/api/push", headers=auth(other)).json()["devices"] == 1   # not someone else's
+
+
+def test_push_test_sends_and_forgets_gone_devices(token, pushed):
+    h = auth(token)
+    assert client.post("/api/push/test", headers=h).status_code == 409
+    subscribe(token, "ok")
+    subscribe(token, "old", lang="fr")
+    pushed.results[APPLE + "old"] = "gone"
+    assert client.post("/api/push/test", headers=h).json() == {"sent": 1}
+    assert client.get("/api/push", headers=h).json()["devices"] == 1
+    assert ("SpendWise", "Les notifications fonctionnent.") in [s[1:] for s in pushed.sent]
+
+
+def test_cron_needs_the_secret(pushed, monkeypatch):
+    assert cron("morning", "wrong").status_code == 401
+    assert client.get("/api/cron/evening").status_code == 401
+    monkeypatch.delenv("CRON_SECRET")
+    assert cron("morning", "").status_code == 401
+    monkeypatch.setenv("CRON_SECRET", "cron-test-secret")
+    assert cron("noon").status_code == 422
+
+
+def test_morning_adds_cashback_once_a_day(token, pushed):
+    savings(token, ("a", "deposit", 110000), ("b", "withdraw", 10000))
+    cashback_on(token)
+    subscribe(token)
+    idle = signup().json()["token"]
+    savings(idle, ("c", "deposit", 100000))
+    assert cron("morning").json()["done"] == 1
+    assert cron("morning").json()["done"] == 0
+    row, = cashback_rows(token)
+    assert (row["amount"], row["entity"], row["offline_id"]) == (9.59, "savings", "cashback-" + srv.local_day())
+    assert cashback_rows(idle) == []
+    assert [s[2] for s in pushed.sent] == ["+9.59 FCFA added. Savings: 100 009.59 FCFA."]
+    client.delete("/api/ledger/" + row["offline_id"], headers=auth(token))
+    cron("morning")
+    assert [r["deleted"] for r in cashback_rows(token)] == [True] and len(pushed.sent) == 1
+
+
+def test_morning_without_savings_or_device(token, pushed):
+    cashback_on(token)
+    assert cron("morning").json() == {"day": srv.local_day(), "accounts": 1, "done": 0, "failed": 0}
+    savings(token, ("a", "deposit", 100000))
+    assert cron("morning").json()["done"] == 1 and pushed.sent == []   # added although no device
+
+
+def test_evening_sums_todays_chipsme_once(token, pushed):
+    day = srv.local_day()
+    base = {"date": day, "product_key": "mini", "quantity": 0, "amount": 0, "unit_profit": 0}
+    client.put("/api/ledger", headers=auth(token), json=[
+        {**base, "offline_id": "s1", "entry_type": "sale", "quantity": 5, "amount": 10000, "unit_profit": 200},
+        {**base, "offline_id": "l1", "entry_type": "loss", "quantity": 1, "amount": 2000},
+        {**base, "offline_id": "s2", "entry_type": "sale", "quantity": 9, "amount": 9, "import_id": "imp"},
+        {**base, "offline_id": "s3", "entry_type": "sale", "quantity": 9, "amount": 9, "date": "2000-01-01"},
+        {**base, "offline_id": "s4", "entry_type": "sale", "quantity": 9, "amount": 9}])
+    client.delete("/api/ledger/s4", headers=auth(token))
+    subscribe(token)
+    assert cron("evening").json()["done"] == 1
+    assert cron("evening").json()["done"] == 0
+    assert [s[2] for s in pushed.sent] == [
+        "5 packets sold, 10 000 FCFA sales, -1 000 FCFA profit. Losses: 2 000 FCFA."]
+
+
+def test_one_failing_account_does_not_stop_the_others(pushed, monkeypatch):
+    for name in ("one", "two"):
+        subscribe(signup().json()["token"], name)
+
+    def flaky(key, device, title, body):
+        if device["endpoint"].endswith("one"):
+            raise RuntimeError("boom")
+        return "sent"
+
+    monkeypatch.setattr(srv.notify, "send", flaky)
+    answer = cron("evening").json()
+    assert (answer["done"], answer["failed"]) == (1, 1)

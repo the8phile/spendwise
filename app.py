@@ -7,11 +7,12 @@ import hashlib
 import hmac
 import html
 import json
+import logging
 import os
 import re
 import secrets
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -23,6 +24,7 @@ from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.pool import StaticPool
 
+import notify
 from sheet_tables import TAB_NAMES, build_tables
 
 PBKDF2_ITERATIONS = 600_000
@@ -107,6 +109,13 @@ SCHEMA = [
         paid DOUBLE PRECISION, unit_profit DOUBLE PRECISION, contact_id TEXT, note TEXT,
         date TEXT, import_id TEXT, rev INTEGER DEFAULT 0, deleted INTEGER DEFAULT 0, updated_at TEXT NOT NULL,
         PRIMARY KEY (user_id, offline_id))""",
+    """CREATE TABLE IF NOT EXISTS app_secrets (key TEXT PRIMARY KEY, value TEXT NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS push_devices (
+        endpoint TEXT PRIMARY KEY, user_id TEXT NOT NULL, p256dh TEXT NOT NULL,
+        auth TEXT NOT NULL, lang TEXT NOT NULL, updated_at TEXT NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS push_sent (
+        user_id TEXT NOT NULL, kind TEXT NOT NULL, day TEXT NOT NULL,
+        PRIMARY KEY (user_id, kind, day))""",
 ]
 
 def add_missing_columns(eng) -> None:
@@ -360,7 +369,7 @@ def get_prefs(user: User):
         rows = conn.execute(
             text("SELECT key, value FROM prefs WHERE user_id = :u"), {"u": user["id"]}
         ).all()
-    return {key: json_or_raw(value) for key, value in rows if key != "sheets"}   # has its own routes
+    return {key: json_or_raw(value) for key, value in rows if key not in ("sheets", "cashback")}   # have their own routes
 
 
 @app.put("/api/prefs/{key}")
@@ -409,7 +418,7 @@ ENTRY_TYPES = {
     "chipsme": {"sale", "payment", "restock", "loss", "expense", "capital_in",
                 "opening_stock", "opening_cash", "opening_debt", "cash_short"},
     "venture": {"venture_cash", "income", "cost", "capital_repay"},
-    "savings": {"deposit", "withdraw"},
+    "savings": {"deposit", "withdraw", "cashback"},
     "personal": {"opening_balance"},
 }
 
@@ -912,6 +921,205 @@ def sheets_clear(user: User):
     if not tell_script(user["id"], state, {"action": "clear", "built": built}):
         raise HTTPException(502, "busy")
     return {"ok": True}
+
+
+# ── Notifications and savings cashback ───────────────────────────────────────
+# Two daily cron jobs add the cashback and push the messages.
+
+MAX_DEVICES = 5
+
+
+def local_day() -> str:
+    return (datetime.now(timezone.utc) + timedelta(hours=1)).date().isoformat()   # Cameroon, UTC+1
+
+
+def one_value(conn, sql: str, **values):
+    return conn.execute(text(sql), values).scalar()
+
+
+def push_keys() -> dict:
+    """Made once and kept in the database; two first requests end with the same pair."""
+    read = "SELECT value FROM app_secrets WHERE key = 'push'"
+    with engine.begin() as conn:
+        raw = one_value(conn, read)
+        if not raw:
+            conn.execute(text("INSERT INTO app_secrets (key, value) VALUES ('push', :v) "
+                              "ON CONFLICT (key) DO NOTHING"), {"v": json.dumps(notify.new_keys())})
+            raw = one_value(conn, read)
+    return json.loads(raw)
+
+
+def load_cashback(conn, user_id: str) -> dict:
+    raw = one_value(conn, "SELECT value FROM prefs WHERE user_id = :u AND key = 'cashback'", u=user_id)
+    return json.loads(raw) if raw else {"enabled": False, "rate": 0}
+
+
+class PushKeys(BaseModel):
+    p256dh: str = Field(min_length=20, max_length=200, pattern=r"^[A-Za-z0-9_=-]+$")
+    auth: str = Field(min_length=8, max_length=100, pattern=r"^[A-Za-z0-9_=-]+$")
+
+
+class EndpointIn(BaseModel):
+    endpoint: str = Field(max_length=1000)
+
+
+class DeviceIn(EndpointIn):
+    keys: PushKeys
+    lang: Literal["en", "fr"] = "en"
+
+    @model_validator(mode="after")
+    def address_is_a_push_service(self):
+        if not notify.allowed_endpoint(self.endpoint):
+            raise ValueError("This push service is not supported")
+        return self
+
+
+class CashbackIn(BaseModel):
+    enabled: bool = False
+    rate: float = Field(0, ge=0, le=100, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def rate_needed(self):
+        if self.enabled and self.rate <= 0:
+            raise ValueError("Enter a rate above 0")
+        return self
+
+
+def device_count(conn, user_id: str) -> int:
+    return one_value(conn, "SELECT COUNT(*) FROM push_devices WHERE user_id = :u", u=user_id)
+
+
+def push_to(user_id: str, message) -> int:
+    """message(lang) gives (title, body). Sends to each device; returns how many were accepted."""
+    with engine.connect() as conn:
+        devices = [dict(r) for r in conn.execute(text(
+            "SELECT endpoint, p256dh, auth, lang FROM push_devices WHERE user_id = :u"), {"u": user_id}).mappings()]
+    sent = 0
+    key = push_keys()["private"] if devices else ""
+    for device in devices:
+        result = notify.send(key, device, *message(device["lang"]))
+        sent += result == "sent"
+        if result == "gone":
+            with engine.begin() as conn:
+                conn.execute(text("DELETE FROM push_devices WHERE endpoint = :e"), {"e": device["endpoint"]})
+    return sent
+
+
+@app.get("/api/push")
+def push_get(user: User):
+    key = push_keys()["public"]
+    with engine.connect() as conn:
+        return {"public_key": key, "devices": device_count(conn, user["id"]),
+                "cashback": load_cashback(conn, user["id"])}
+
+
+@app.post("/api/push/subscribe")
+def push_subscribe(body: DeviceIn, user: User):
+    with engine.begin() as conn:
+        conn.execute(text(
+            "INSERT INTO push_devices (endpoint, user_id, p256dh, auth, lang, updated_at) "
+            "VALUES (:e, :u, :p, :a, :l, :t) ON CONFLICT (endpoint) DO UPDATE SET user_id = excluded.user_id, "
+            "p256dh = excluded.p256dh, auth = excluded.auth, lang = excluded.lang, updated_at = excluded.updated_at"),
+            {"e": body.endpoint, "u": user["id"], "p": body.keys.p256dh, "a": body.keys.auth,
+             "l": body.lang, "t": now()})
+        conn.execute(text(
+            "DELETE FROM push_devices WHERE user_id = :u AND endpoint NOT IN (SELECT endpoint FROM push_devices "
+            "WHERE user_id = :u ORDER BY updated_at DESC, endpoint LIMIT :n)"), {"u": user["id"], "n": MAX_DEVICES})
+    return {"ok": True}
+
+
+@app.post("/api/push/unsubscribe")
+def push_unsubscribe(body: EndpointIn, user: User):
+    with engine.begin() as conn:
+        conn.execute(text("DELETE FROM push_devices WHERE user_id = :u AND endpoint = :e"),
+                     {"u": user["id"], "e": body.endpoint})
+    return {"ok": True}
+
+
+@app.post("/api/push/test")
+def push_test(user: User):
+    with engine.connect() as conn:
+        if not device_count(conn, user["id"]):
+            raise HTTPException(409, "Turn on notifications first")
+    return {"sent": push_to(user["id"], notify.test_message)}
+
+
+@app.put("/api/push/cashback")
+def push_cashback(body: CashbackIn, user: User):
+    with engine.begin() as conn:
+        conn.execute(text(
+            "INSERT INTO prefs (user_id, key, value, updated_at) VALUES (:u, 'cashback', :v, :t) "
+            "ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at"),
+            {"u": user["id"], "v": json.dumps(body.model_dump()), "t": now()})
+    return body.model_dump()
+
+
+def morning_job(user_id: str, day: str) -> bool:
+    """Adds today's cashback. The id holds the date, so a day is added once and stays deleted."""
+    with engine.begin() as conn:
+        settings = load_cashback(conn, user_id)
+        if not settings["enabled"]:
+            return False
+        balance = one_value(conn, (
+            "SELECT COALESCE(SUM(CASE WHEN entry_type = 'withdraw' THEN -amount "
+            "WHEN entry_type IN ('deposit', 'cashback') THEN amount ELSE 0 END), 0) "
+            "FROM ledger_entries WHERE user_id = :u AND entity = 'savings' AND deleted = 0"), u=user_id)
+        added = notify.cashback(balance, settings["rate"])
+        if added <= 0:
+            return False
+        new = conn.execute(text(
+            "INSERT INTO ledger_entries (user_id, offline_id, entity, entry_type, product_key, quantity, amount, "
+            "paid, unit_profit, contact_id, note, date, import_id, rev, deleted, updated_at) VALUES "
+            "(:u, :i, 'savings', 'cashback', '', 0, :a, 0, 0, '', '', :d, '', 0, 0, :t) "
+            "ON CONFLICT (user_id, offline_id) DO NOTHING"),
+            {"u": user_id, "i": "cashback-" + day, "a": added, "d": day, "t": now()}).rowcount
+    if new:
+        push_to(user_id, lambda lang: notify.morning_message(lang, added, round(balance + added, 2)))
+    return bool(new)
+
+
+def day_figures(conn, user_id: str, day: str) -> dict:
+    rows = conn.execute(text(
+        "SELECT entry_type, quantity, amount, unit_profit FROM ledger_entries WHERE user_id = :u "
+        "AND deleted = 0 AND COALESCE(entity, '') IN ('', 'chipsme') AND COALESCE(import_id, '') = '' "
+        "AND date = :d AND entry_type IN ('sale', 'loss')"), {"u": user_id, "d": day}).mappings().all()
+    sales = [r for r in rows if r["entry_type"] == "sale"]
+    losses = round(sum(r["amount"] or 0 for r in rows if r["entry_type"] == "loss"), 2)
+    gain = sum((r["quantity"] or 0) * (r["unit_profit"] or 0) for r in sales)
+    return {"sales_count": len(sales), "packets": round(sum(r["quantity"] or 0 for r in sales), 2),
+            "sales": round(sum(r["amount"] or 0 for r in sales), 2), "profit": round(gain - losses, 2),
+            "losses": losses}
+
+
+def evening_job(user_id: str, day: str) -> bool:
+    with engine.begin() as conn:
+        first = conn.execute(text("INSERT INTO push_sent (user_id, kind, day) VALUES (:u, 'evening', :d) "
+                                  "ON CONFLICT (user_id, kind, day) DO NOTHING"), {"u": user_id, "d": day}).rowcount
+        if not first:
+            return False
+        figures = day_figures(conn, user_id, day)
+    push_to(user_id, lambda lang: notify.evening_message(lang, figures))
+    return True
+
+
+@app.get("/api/cron/{job}")
+def cron(job: Literal["morning", "evening"], authorization: Annotated[str | None, Header()] = None):
+    secret = os.environ.get("CRON_SECRET", "")
+    if not secret or not hmac.compare_digest((authorization or "").encode(), f"Bearer {secret}".encode()):
+        raise HTTPException(401, "Not allowed")
+    run = morning_job if job == "morning" else evening_job
+    with engine.connect() as conn:
+        users = conn.execute(text(
+            "SELECT user_id FROM prefs WHERE key = 'cashback'" if job == "morning"
+            else "SELECT DISTINCT user_id FROM push_devices")).scalars().all()
+    day, done, failed = local_day(), 0, 0
+    for user_id in users:   # ponytail: one after another; queue them if there are ever many accounts
+        try:
+            done += run(user_id, day)
+        except Exception:
+            logging.exception("%s job failed for one account", job)
+            failed += 1
+    return {"day": day, "accounts": len(users), "done": done, "failed": failed}
 
 
 # ── Local dev only ───────────────────────────────────────────────────────────
