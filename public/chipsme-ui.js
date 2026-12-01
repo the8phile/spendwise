@@ -72,6 +72,10 @@ function cmOpen(page, contactId) { cmContactId = contactId || ''; nav(page, null
 // ── Overview ──
 /* Says exactly which opening figures keep Cash, Stock value or Capital "Not set". */
 function cmNames(products) { return products.map(function (p) { return p.name; }).join(', '); }
+/* "31 packets", or "Not set" while the product has no opening count. */
+function cmLeft(d, r, p) {
+  return r.product(p.product_key) ? cmQty(CM.stock(d.entries, p.product_key)) + ' ' + t('packets') : t('Not set');
+}
 function cmMissing(products, r) {
   if (r.all) return '';
   var missing = products.filter(function (p) { return !r.product(p.product_key); });
@@ -102,6 +106,9 @@ CM_PAGES.chips = function () {
     + cmCard(t('Money owed'), cmMoneyText(CM.totalOwed(d.entries)), 's-card-budget')
     + cmCard(t('Stock value'), r.stock ? money(CM.stockValue(d.products, d.entries)) : t('Not set'), 's-card-expense') + '</div>'
     + cmMissing(d.products, r)
+    + '<div class="set-list"><div class="set-row"><b>' + t('Packets left') + '</b></div>' + d.products.map(function (p) {
+      return '<button class="set-row" onclick="cmOpen(\'chips-stock\')"><span translate="no">' + p.name + '</span><span class="set-val">' + cmLeft(d, r, p) + '</span></button>';
+    }).join('') + '</div>'
     + '<div class="set-list"><div class="set-row">' + t('Profit this month') + '<span class="set-val">' + cmMoneyText(p.profit) + '</span></div>'
     + '<div class="set-row">' + t('Losses this month') + '<span class="set-val">' + money(p.losses) + '</span></div></div>'
     + '<div class="quick-row">'
@@ -280,7 +287,7 @@ CM_PAGES['chips-stock'] = function () {
   document.getElementById('cm-stock').innerHTML = cmHead(t('Stock'), 'chips') + d.products.map(function (p) {
     var k = escHtml(p.product_key), isLow = low.indexOf(p.product_key) >= 0;
     return '<div class="card" style="margin-bottom:12px"><div class="card-head"><div class="card-title" translate="no">' + p.name + '</div>'
-      + '<span class="chip ' + (isLow ? 'chip-purple' : 'chip-muted') + '">' + (r.product(p.product_key) ? cmQty(CM.stock(d.entries, p.product_key)) + ' ' + t('packets') : t('Not set')) + (isLow ? ' · ' + t('Low') : '') + '</span></div>'
+      + '<span class="chip ' + (isLow ? 'chip-purple' : 'chip-muted') + '">' + cmLeft(d, r, p) + (isLow ? ' · ' + t('Low') : '') + '</span></div>'
       + '<div class="quick-row">'
       + cmQuick('ti-plus', t('Restock'), 'cmStockAction(\'restock\',\'' + k + '\')', true)
       + cmQuick('ti-trash', t('Loss'), 'cmStockAction(\'loss\',\'' + k + '\')')
