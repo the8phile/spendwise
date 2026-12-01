@@ -1,4 +1,5 @@
 """Run with: python -m pytest -q"""
+import json
 import os
 import uuid
 from types import SimpleNamespace
@@ -377,3 +378,73 @@ def test_receipt_needs_a_listed_account(token, monkeypatch):
 
 def test_ai_status_needs_sign_in():
     assert client.get("/api/ai/status").status_code == 401
+
+
+# ── AI commands ──────────────────────────────────────────────────────────────
+
+COMMAND = {"text": "  I sold 4 mini to Buyer One  ", "today": "2026-12-01", "language": "en",
+           "products": [{"key": "mini", "name": "Mini"}], "people": ["Buyer One"],
+           "categories": [{"key": "food", "name": "Food"}, {"key": "other", "name": "Other"}],
+           "venture_name": "Shop", "savings_name": "Pot"}
+ANSWER = {"actions": [{"kind": "sale", "person": "Buyer One", "product": "mini", "packets": 4, "amount": 0,
+                       "paid_state": "unsaid", "paid_amount": 0, "category": "", "label": "", "date": "",
+                       "note": ""}], "unclear": ""}
+
+
+def fake_claude(monkeypatch, stop_reason="end_turn", answer=ANSWER, error=None):
+    sent = {}
+
+    def create(**kwargs):
+        sent.update(kwargs)
+        if error:
+            raise error
+        return SimpleNamespace(stop_reason=stop_reason, content=[
+            SimpleNamespace(type="thinking", thinking=""),
+            SimpleNamespace(type="text", text=json.dumps(answer))])
+
+    fake = SimpleNamespace(messages=SimpleNamespace(create=create))
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setattr(srv.anthropic, "Anthropic", lambda **_: fake)
+    return sent
+
+
+def test_command_returns_proposed_actions_and_writes_nothing(listed, monkeypatch):
+    sent = fake_claude(monkeypatch)
+    r = client.post("/api/ai/command", headers=auth(listed), json=COMMAND)
+    assert r.status_code == 200 and r.json() == ANSWER
+    assert client.get("/api/ledger", headers=auth(listed)).json() == []
+    assert sent["model"] == "claude-haiku-5-5" and "fallbacks" not in sent
+    assert sent["output_config"]["effort"] == "low"
+    props = sent["output_config"]["format"]["schema"]["properties"]["actions"]["items"]["properties"]
+    assert props["product"]["enum"] == ["", "mini"] and props["category"]["enum"] == ["", "food", "other"]
+    asked = json.loads(sent["messages"][0]["content"])
+    assert asked["sentence"] == "I sold 4 mini to Buyer One" and asked["people"] == ["Buyer One"]
+    assert asked["second_business"] == "Shop" and asked["savings_account"] == "Pot"
+
+
+@pytest.mark.parametrize("change", [
+    {"text": "   "}, {"text": "x" * 501}, {"today": "yesterday"}, {"language": "de"}, {"products": []},
+    {"categories": []}, {"people": ["x" * 101]}, {"people": ["a"] * 1001},
+])
+def test_command_validation(listed, monkeypatch, change):
+    fake_claude(monkeypatch)
+    r = client.post("/api/ai/command", headers=auth(listed), json={**COMMAND, **change})
+    assert r.status_code == 422
+
+
+def test_command_access_and_setup(token, listed, monkeypatch):
+    assert client.post("/api/ai/command", json=COMMAND).status_code == 401
+    assert client.post("/api/ai/command", headers=auth(token), json=COMMAND).status_code == 403
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    assert client.post("/api/ai/command", headers=auth(listed), json=COMMAND).status_code == 503
+
+
+@pytest.mark.parametrize("stop_reason", ["refusal", "max_tokens"])
+def test_command_not_understood_is_422(listed, monkeypatch, stop_reason):
+    fake_claude(monkeypatch, stop_reason=stop_reason)
+    assert client.post("/api/ai/command", headers=auth(listed), json=COMMAND).status_code == 422
+
+
+def test_command_provider_unreachable_is_502(listed, monkeypatch):
+    fake_claude(monkeypatch, error=srv.anthropic.APIConnectionError(request=None))
+    assert client.post("/api/ai/command", headers=auth(listed), json=COMMAND).status_code == 502
