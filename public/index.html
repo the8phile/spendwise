@@ -1709,9 +1709,11 @@ body.is-offline { margin-top: 40px; }
 <script src="i18n.js"></script>
 <script src="chipsme.js"></script>
 <script src="money.js"></script>
+<script src="commands.js"></script>
 <script src="chipsme-store.js"></script>
 <script src="chipsme-ui.js"></script>
 <script src="money-ui.js"></script>
+<script src="commands-ui.js"></script>
 <!-- ═══ CLOUD SYNC: SpendWise API (app.py on Vercel, Neon Postgres) ═══ -->
 <script>
 // Every cloud call goes to the same-origin /api routes served by app.py.
@@ -2021,7 +2023,7 @@ function cloudRefreshViews() {
   [updateGreeting, syncBadges, runDetector, invalidatePlanner, renderQuickAdd]
     .forEach(function(fn) { try { fn(); } catch (e) {} });
   var active = document.querySelector('.page.active');
-  var forms = ['p-edit-profile', 'p-security', 'p-chips-sale', 'p-chips-contact', 'p-chips-stock', 'p-chips-import', 'p-money-settings'];
+  var forms = ['p-edit-profile', 'p-security', 'p-chips-sale', 'p-chips-contact', 'p-chips-stock', 'p-chips-import', 'p-money-settings', 'p-command'];
   if (active && forms.indexOf(active.id) >= 0) translateDom();   // don't wipe in-progress input
   else if (active) { try { nav(active.id.slice(2), null); } catch (e) {} }   // re-render + translate
 }
@@ -2080,7 +2082,8 @@ function cloudRefreshViews() {
     <a class="nav-item" onclick="nav('detector',this)"><div class="ni"><i class="ti ti-brain" aria-hidden="true"></i></div>Detector<span class="nav-badge" id="nb-alerts" style="background:var(--red)">0</span></a>
     <a class="nav-item" onclick="nav('planner',this)"><div class="ni"><i class="ti ti-map-2" aria-hidden="true"></i></div>Saving Plan</a>
     <a class="nav-item" onclick="nav('story',this)"><div class="ni"><i class="ti ti-book-2" aria-hidden="true"></i></div>Monthly Story</a>
-    <div class="nav-section">Business</div><a class="nav-item" onclick="nav('money',this)"><div class="ni"><i class="ti ti-wallet" aria-hidden="true"></i></div>Overview</a>
+    <div class="nav-section">Business</div><a class="nav-item" onclick="nav('command',this)"><div class="ni"><i class="ti ti-microphone" aria-hidden="true"></i></div>Command</a>
+    <a class="nav-item" onclick="nav('money',this)"><div class="ni"><i class="ti ti-wallet" aria-hidden="true"></i></div>Overview</a>
     <a class="nav-item" onclick="nav('chips',this)"><div class="ni"><i class="ti ti-package" aria-hidden="true"></i></div>ChipsMe</a>
     <div class="nav-section">Account</div><a class="nav-item" onclick="nav('profile',this)"><div class="ni"><i class="ti ti-user" aria-hidden="true"></i></div>Profile</a>
   </nav>
@@ -2173,6 +2176,7 @@ function cloudRefreshViews() {
         <button class="quick-btn" onclick="nav('add',null);openReceiptScanner()"><i class="ti ti-scan" aria-hidden="true"></i>Scan receipt</button>
         <button class="quick-btn" onclick="nav('add',null);openMomoParser()"><i class="ti ti-device-mobile-message" aria-hidden="true"></i>MoMo SMS</button>
       </div>
+      <div class="set-list"><button class="set-row" onclick="nav('command',null)"><span class="set-ico ico-purple"><i class="ti ti-microphone" aria-hidden="true"></i></span>Command<i class="ti ti-chevron-right" aria-hidden="true"></i></button></div>
       <div id="mn-home"></div>
       <div class="set-list"><button class="set-row" onclick="nav('chips',null)"><span class="set-ico ico-yellow"><i class="ti ti-package" aria-hidden="true"></i></span>ChipsMe<i class="ti ti-chevron-right" aria-hidden="true"></i></button></div>
       <div class="g21">
@@ -3143,6 +3147,7 @@ function cloudRefreshViews() {
   </div>
 </div>
 <!-- ══════════════════ CHIPSME ══════════════════ -->
+<div id="p-command" class="page"><div class="form-narrow" id="cmd-box"></div></div>
 <div id="p-money" class="page"><div class="form-narrow" id="mn-overview"></div></div>
 <div id="p-venture" class="page"><div class="form-narrow" id="mn-venture"></div></div>
 <div id="p-savings" class="page"><div class="form-narrow" id="mn-savings"></div></div>
@@ -3465,6 +3470,7 @@ const PINFO = {
   notifications:  {title:'Notifications',       sub:'Spending alerts and budget warnings'},
   security:       {title:'Security & Password', sub:'Keep your account safe'},
   language:       {title:'Language',            sub:'Choose the app language'},
+  command:          {title:'Command',             sub:'Type or say what happened'},
   money:            {title:'Overview',            sub:'All your money in one place'},
   venture:          {title:'Second business',     sub:'Income, costs and capital'},
   savings:          {title:'Savings',             sub:'Deposits and withdrawals'},
@@ -3479,13 +3485,14 @@ const PINFO = {
 };
 
 function nav(id, el) {
+  if (id !== 'command' && typeof cmdStopMic === 'function') cmdStopMic(true);   // never record off screen
   if (!document.getElementById('p-' + id).classList.contains('active')) document.querySelector('.content').scrollTop = 0;   // not on re-renders
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   document.getElementById('p-' + id).classList.add('active');
   if (el) el.classList.add('active');
   else {
-    const order = ['dashboard','expenses','add','categories','budgets','insights','detector','planner','story','money','chips','profile'];
+    const order = ['dashboard','expenses','add','categories','budgets','insights','detector','planner','story','command','money','chips','profile'];
     document.querySelectorAll('.nav-item')[order.indexOf(id)]?.classList.add('active');
   }
   document.getElementById('pt').textContent = t(PINFO[id].title);
@@ -3505,7 +3512,7 @@ function nav(id, el) {
   if (id==='notifications') renderNotifications();
   if (id==='security') renderSecurity();
   if (id==='language') renderLanguage();
-  if ((id.indexOf('chips') === 0 || MN_PAGE_IDS.indexOf(id) >= 0) && typeof cmRender === 'function') cmRender(id);
+  if ((id.indexOf('chips') === 0 || MN_PAGE_IDS.indexOf(id) >= 0 || id === 'command') && typeof cmRender === 'function') cmRender(id);
   try { setMobTab(id); } catch (e) {}
   translateDom();
 }
