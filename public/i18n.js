@@ -1116,6 +1116,8 @@ var I18N = {
     'Opening cash is missing. Use "Set cash on hand".': 'La caisse de départ manque. Utilisez « Définir la caisse ».',
     'Stock count still missing for: {list}. Type 0 if you have none.': 'Stock compté manquant pour : {list}. Saisissez 0 si vous n’en avez pas.',
     'Enter stock counts': 'Saisir les stocks',
+    'I have none of: {list}': 'Je n’ai aucun paquet de : {list}',
+    'Set the count to 0 for: {list}?': 'Mettre le stock à 0 pour : {list} ?',
     'ChipsMe figures need opening cash and stock counts. Enter them in ChipsMe.': 'Les chiffres ChipsMe exigent la caisse de départ et les stocks comptés. Saisissez-les dans ChipsMe.',
     'Tab {tab} already exists and was not created by SpendWise. Rename your tab.': 'L’onglet {tab} existe déjà et n’a pas été créé par SpendWise. Renommez votre onglet.',
     'Sheet': 'Feuille',

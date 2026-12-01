@@ -129,6 +129,13 @@ var CM = (function () {
     var cash = has('opening_cash'), stock = products.every(function (p) { return product(p.product_key); });
     return { cash: cash, stock: stock, all: cash && stock, product: product };
   }
+  /* Uncounted products with no recorded stock movement: once one product is counted,
+   * the owner may confirm in one step that there are none of these. */
+  function canBeNone(products, entries) {
+    var r = ready(products, entries);
+    if (!products.some(function (p) { return r.product(p.product_key); })) return [];
+    return products.filter(function (p) { return !r.product(p.product_key) && stock(entries, p.product_key) === 0; });
+  }
   function missingKeys(file) {
     if (!file || !Array.isArray(file.contacts) || !Array.isArray(file.sales) || !Array.isArray(file.debts)) return [];
     var known = new Set(file.contacts.map(function (c) { return c && c.key; }));
@@ -180,5 +187,5 @@ var CM = (function () {
            balances: balances, totalOwed: totalOwed, cash: cash, profit: profit, stockValue: stockValue,
            capital: capital, contactStats: contactStats, lowStock: lowStock, buildImport: buildImport,
            editedSale: editedSale, ready: ready, missingKeys: missingKeys,
-           typedMoney: typedMoney };
+           typedMoney: typedMoney, canBeNone: canBeNone };
 })();

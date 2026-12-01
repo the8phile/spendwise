@@ -143,3 +143,10 @@ test('a figure left as it was stays exactly as stored', () => {
   assert.equal(CM.typedMoney('10,000', 500), 10000);
   assert.equal(CM.typedMoney('2.000', null), 2000);
 });
+test('products never counted and never moved can be set to none in one step', () => {
+  const products = [{ product_key: 'mini' }, { product_key: 'max' }, { product_key: 'peanut' }];
+  const some = [e('restock', { product_key: 'peanut', quantity: 2 }), e('sale', { product_key: 'max', quantity: 5, import_id: 'i' })];
+  const counted = [e('opening_stock', { product_key: 'mini', quantity: 31 }), ...some];
+  assert.deepEqual(plain(CM.canBeNone(products, counted).map((p) => p.product_key)), ['max']);
+  assert.deepEqual(plain(CM.canBeNone(products, some)), []);   // nothing counted yet
+});

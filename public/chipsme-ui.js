@@ -71,14 +71,24 @@ function cmOpen(page, contactId) { cmContactId = contactId || ''; nav(page, null
 
 // ── Overview ──
 /* Says exactly which opening figures keep Cash, Stock value or Capital "Not set". */
+function cmNames(products) { return products.map(function (p) { return p.name; }).join(', '); }
 function cmMissing(products, r) {
   if (r.all) return '';
-  var names = products.filter(function (p) { return !r.product(p.product_key); }).map(function (p) { return p.name; });
+  var missing = products.filter(function (p) { return !r.product(p.product_key); });
+  var none = CM.canBeNone(products, cmData().entries);
   return '<div class="card cm-form" style="margin-bottom:12px">'
     + (r.cash ? '' : '<div>' + t('Opening cash is missing. Use "Set cash on hand".') + '</div>')
-    + (names.length ? '<div>' + t('Stock count still missing for: {list}. Type 0 if you have none.', { list: names.join(', ') }) + '</div>'
-      + '<button class="btn-ghost" onclick="cmOpen(\'chips-stock\')">' + t('Enter stock counts') + '</button>' : '')
+    + (missing.length ? '<div>' + t('Stock count still missing for: {list}. Type 0 if you have none.', { list: cmNames(missing) }) + '</div>' : '')
+    + (none.length ? '<button class="btn-primary" style="width:100%" onclick="cmSetNone()">' + t('I have none of: {list}', { list: cmNames(none) }) + '</button>' : '')
+    + (missing.length ? '<button class="btn-ghost" onclick="cmOpen(\'chips-stock\')">' + t('Enter stock counts') + '</button>' : '')
     + '</div>';
+}
+/* One confirmed tap records a count of 0; it is never assumed. */
+function cmSetNone() {
+  var d = cmData(), none = CM.canBeNone(d.products, d.entries);
+  if (!none.length || !confirm(t('Set the count to 0 for: {list}?', { list: unescHtml(cmNames(none)) }))) return;
+  none.forEach(function (p) { cmSaveEntry({ entry_type: 'opening_stock', product_key: p.product_key }); });
+  toast(t('Saved')); cmRefresh();
 }
 CM_PAGES.chips = function () {
   var d = cmData(), month = today().slice(0, 7);
