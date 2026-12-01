@@ -909,7 +909,7 @@ def test_morning_adds_cashback_once_a_day(token, pushed):
     row, = cashback_rows(token)
     assert (row["amount"], row["entity"], row["offline_id"]) == (10.96, "savings", "cashback-" + srv.local_day())
     assert cashback_rows(idle) == []
-    assert [s[2] for s in pushed.sent] == ["+10.96 FCFA added. Savings: 100 010.96 FCFA."]
+    assert [s[2] for s in pushed.sent] == ["+10.96 FCFA added. Savings: 100,010.96 FCFA."]
     client.delete("/api/ledger/" + row["offline_id"], headers=auth(token))
     cron("morning")
     assert [r["deleted"] for r in cashback_rows(token)] == [True] and len(pushed.sent) == 1
@@ -936,7 +936,7 @@ def test_evening_sums_todays_chipsme_once(token, pushed):
     assert cron("evening").json()["done"] == 1
     assert cron("evening").json()["done"] == 0
     assert [s[2] for s in pushed.sent] == [
-        "5 packets sold, 10 000 FCFA sales, -1 000 FCFA profit. Losses: 2 000 FCFA."]
+        "5 packets sold, 10,000 FCFA sales, -1,000 FCFA profit. Losses: 2,000 FCFA."]
 
 
 def test_one_failing_account_does_not_stop_the_others(pushed, monkeypatch):

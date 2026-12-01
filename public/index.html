@@ -1447,8 +1447,8 @@ button,input,select,textarea{font-family:'Plus Jakarta Sans',sans-serif;transiti
 <div class="ag-welcome" id="ag-welcome">
   <div class="ag-welcome-brand"><span class="ag-welcome-mark"><i class="ti ti-wallet" aria-hidden="true"></i></span>SpendWise</div>
   <div class="ag-welcome-art" aria-hidden="true">
-    <div class="ag-mini-card ag-mini-dark"><span>Total Balance</span><b>FCFA 1 250 000</b></div>
-    <div class="ag-mini-card ag-mini-green"><span>Saved this month</span><b>FCFA 85 000</b></div>
+    <div class="ag-mini-card ag-mini-dark"><span>Total Balance</span><b>FCFA 1,250,000</b></div>
+    <div class="ag-mini-card ag-mini-green"><span>Saved this month</span><b>FCFA 85,000</b></div>
   </div>
   <h1 class="ag-welcome-title">Good finances,<br>better life.</h1>
   <p class="ag-welcome-text">Track every franc, see where it goes, and get simple tips to save more each month.</p>
@@ -3471,7 +3471,7 @@ function money(n) {
   var abs = Math.abs(n);
   var profile = typeof USER_PROFILE !== 'undefined' ? USER_PROFILE : { currency: 'FCFA' };
   var sym = profile.currency || 'FCFA';
-  if (sym === 'FCFA') return 'FCFA\u00a0' + Math.round(abs).toLocaleString('fr-FR');
+  if (sym === 'FCFA') return 'FCFA\u00a0' + Math.round(abs).toLocaleString('en-US');   // 18,000
   if (sym === 'USD')  return '$'  + abs.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
   if (sym === 'EUR')  return '\u20ac' + abs.toLocaleString('de-DE', {minimumFractionDigits:2, maximumFractionDigits:2});
   if (sym === 'GBP')  return '\u00a3' + abs.toLocaleString('en-GB', {minimumFractionDigits:2, maximumFractionDigits:2});
@@ -6890,7 +6890,7 @@ function qaEditorRenderList() {
       '<div style="font-size:20px;width:32px;text-align:center;flex-shrink:0">' + (item.emoji||'📦') + '</div>' +
       '<div style="flex:1;min-width:0">' +
         '<div style="font-size:13px;font-weight:700;color:var(--text1)"><span translate="no">' + (qaLabel(item)||item.name||'—') + '</span>' + freqTag + typeTag + '</div>' +
-        '<div style="font-size:11.5px;color:var(--text3);margin-top:2px">' + cur + ' ' + Number(item.amount||0).toLocaleString() + ' · <span translate="no">' + catLabel(item.cat||'other') + '</span></div>' +
+        '<div style="font-size:11.5px;color:var(--text3);margin-top:2px">' + cur + ' ' + Number(item.amount||0).toLocaleString('en-US') + ' · <span translate="no">' + catLabel(item.cat||'other') + '</span></div>' +
       '</div>' +
       '<div style="display:flex;gap:6px;flex-shrink:0">' +
         (i > 0 ? '<button onclick="qaMoveUp(' + i + ')" style="width:28px;height:28px;border-radius:8px;background:var(--bg2);border:1px solid var(--border);cursor:pointer;color:var(--text2);font-size:13px" title="' + t('Move up') + '">↑</button>' : '<div style="width:28px"></div>') +
@@ -7094,7 +7094,7 @@ function parseMomoSms() {
   var currency = (USER_PROFILE && USER_PROFILE.currency) || 'FCFA';
   setRow('mr-provider', t('Provider'), result.provider);
   setRow('mr-type', t('Type'), result.type === 'in' ? t('Money received') : t('Payment sent'));
-  setRow('mr-amount', t('Amount'), currency + ' ' + result.amount.toLocaleString());
+  setRow('mr-amount', t('Amount'), currency + ' ' + result.amount.toLocaleString('en-US'));
   setRow('mr-name', result.type === 'in' ? t('From') : t('To'), result.name || '—');
 
   document.getElementById('momo-result').style.display = 'block';
@@ -7250,7 +7250,7 @@ function showReceiptResult(data) {
   // it as untrusted, same as any other externally-sourced text, and escape it
   // before it touches innerHTML.
   setRow('rr-name',   t('Description'), data.name   || '—');
-  setRow('rr-amount', t('Amount'),      currency + ' ' + (data.amount ? Number(data.amount).toLocaleString() : '—'));
+  setRow('rr-amount', t('Amount'),      currency + ' ' + (data.amount ? Number(data.amount).toLocaleString('en-US') : '—'));
   setRow('rr-date',   t('Date'),        data.date   || '—');
   setRow('rr-cat',    t('Category'),    catText);
 

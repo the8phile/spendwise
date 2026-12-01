@@ -45,7 +45,7 @@ function mnLine(label, value) { return '<div class="set-row">' + label + '<span 
 function mnExact(n) {
   var currency = (typeof USER_PROFILE !== 'undefined' && USER_PROFILE.currency) || 'FCFA';
   if (Math.round(n) === n || currency !== 'FCFA') return cmMoneyText(n);
-  return (n < 0 ? '−' : '') + 'FCFA ' + Math.abs(n).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return (n < 0 ? '−' : '') + 'FCFA ' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 function mnUnsynced() {
   return cloudSignedIn() && cmStore.unsynced() ? '<div class="card" style="margin-bottom:12px">' + t('{n} changes are not synced yet.', { n: cmStore.unsynced() }) + '</div>' : '';

@@ -37,15 +37,14 @@ def cashback(balance: float, rate: float) -> float:
     return round(balance * rate / 100 / 365 + 1e-9, 2) if balance > 0 and rate > 0 else 0
 
 
-def amount(value: float, lang: str) -> str:
-    text = f"{value:,.2f}".replace(",", " ")
-    if text.endswith(".00"):
-        text = text[:-3]
-    return text.replace(".", ",") if lang == "fr" else text
+def amount(value: float) -> str:
+    """18,000 or 9.59, as the app shows amounts."""
+    text = f"{value:,.2f}"
+    return text[:-3] if text.endswith(".00") else text
 
 
 def morning_message(lang: str, added: float, balance: float) -> tuple:
-    a, b = amount(added, lang), amount(balance, lang)
+    a, b = amount(added), amount(balance)
     if lang == "fr":
         return "Cashback épargne", f"+{a} FCFA ajoutés. Épargne : {b} FCFA."
     return "Savings cashback", f"+{a} FCFA added. Savings: {b} FCFA."
@@ -56,7 +55,7 @@ def evening_message(lang: str, day: dict) -> tuple:
     title = "ChipsMe aujourd’hui" if fr else "ChipsMe today"
     if not day["sales_count"] and not day["losses"]:
         return title, "Aucune vente enregistrée aujourd’hui." if fr else "No sales recorded today."
-    packets, sales, profit, losses = (amount(day[k], lang) for k in ("packets", "sales", "profit", "losses"))
+    packets, sales, profit, losses = (amount(day[k]) for k in ("packets", "sales", "profit", "losses"))
     if fr:
         body = f"{packets} paquets vendus, {sales} FCFA de ventes, {profit} FCFA de bénéfice."
         extra = f" Pertes : {losses} FCFA."

@@ -42,11 +42,11 @@ def test_cashback_is_one_day_of_the_yearly_rate():
 
 
 def test_messages_in_both_languages():
-    assert notify.amount(1234567, "en") == "1 234 567" and notify.amount(9.5, "fr") == "9,50"
-    assert notify.morning_message("en", 10.96, 100010.96)[1] == "+10.96 FCFA added. Savings: 100 010.96 FCFA."
+    assert notify.amount(1234567) == "1,234,567" and notify.amount(9.5) == "9.50" and notify.amount(-18000) == "-18,000"
+    assert notify.morning_message("en", 10.96, 100010.96)[1] == "+10.96 FCFA added. Savings: 100,010.96 FCFA."
     day = {"sales_count": 2, "packets": 5, "sales": 10000, "profit": -1000, "losses": 2000}
     assert notify.evening_message("en", day)[1] == (
-        "5 packets sold, 10 000 FCFA sales, -1 000 FCFA profit. Losses: 2 000 FCFA.")
+        "5 packets sold, 10,000 FCFA sales, -1,000 FCFA profit. Losses: 2,000 FCFA.")
     quiet = {"sales_count": 0, "packets": 0, "sales": 0, "profit": 0, "losses": 0}
     assert notify.evening_message("en", quiet)[1] == "No sales recorded today."
     assert notify.evening_message("fr", quiet)[1] == "Aucune vente enregistrée aujourd’hui."

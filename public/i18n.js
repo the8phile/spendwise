@@ -114,8 +114,8 @@ var I18N = {
     // ── Welcome, login and sign-up ──
     'Total Balance': 'Solde total',
     'Saved this month': 'Épargné ce mois-ci',
-    'FCFA 1 250 000': 'FCFA 1 250 000',
-    'FCFA 85 000': 'FCFA 85 000',
+    'FCFA 1,250,000': 'FCFA 1,250,000',
+    'FCFA 85,000': 'FCFA 85,000',
     'Good finances,': 'De bonnes finances,',
     'better life.': 'une vie meilleure.',
     'Track every franc, see where it goes, and get simple tips to save more each month.': 'Suivez chaque franc, voyez où il part et recevez des conseils simples pour épargner davantage chaque mois.',

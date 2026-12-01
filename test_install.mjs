@@ -52,3 +52,9 @@ test('an open page reloads in the background after an update, but never over a f
     assert.equal(reloads, expected, JSON.stringify([controlled, typing]));
   }
 });
+test('FCFA amounts separate thousands with a comma, in both languages', () => {
+  const money = new Function('USER_PROFILE', html.match(/function money\(n\) \{[\s\S]*?\n\}/)[0] + '; return money;')({ currency: 'FCFA' });
+  assert.equal(money(18000), 'FCFA\u00a018,000');
+  assert.equal(money(2342879.4), 'FCFA\u00a02,342,879');
+  assert.doesNotMatch(read('/money-ui.js') + html, /FCFA[^\n]{0,80}'fr-FR'|\.toLocaleString\(\)/);
+});
