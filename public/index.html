@@ -1752,6 +1752,7 @@ body.is-offline { margin-top: 40px; }
 <script src="commands-ui.js"></script>
 <script src="sheets-ui.js"></script>
 <script src="notify-ui.js"></script>
+<script src="box-ui.js"></script>
 <!-- ═══ CLOUD SYNC: SpendWise API (app.py on Vercel, Neon Postgres) ═══ -->
 <script>
 // Every cloud call goes to the same-origin /api routes served by app.py.
@@ -1839,7 +1840,7 @@ async function cloudSaveExpense(exp) {
     }
     return;
   }
-  try { await api('PUT', '/expenses', [expenseToApi(exp)]); }
+  try { await api('PUT', '/expenses', [expenseToApi(exp)]); if (typeof boxAuto === 'function') boxAuto(); }
   catch (e) { console.warn('[Cloud] Save failed, next sync retries it:', e.message); }
 }
 
@@ -1855,6 +1856,7 @@ async function cloudDeleteExpense(offlineId) {
     if (e.status !== 404) { console.warn('[Cloud] Delete failed, next sync retries it:', e.message); return; }
   }
   setPendingDeletes(pendingDeletes().filter(function(x) { return x !== id; }));
+  if (typeof boxAuto === 'function') boxAuto();
 }
 
 // ── Prefs: profile, categories (with budgets), quick-add buttons ─────────────
@@ -2061,7 +2063,7 @@ function cloudRefreshViews() {
   [updateGreeting, syncBadges, runDetector, invalidatePlanner, renderQuickAdd]
     .forEach(function(fn) { try { fn(); } catch (e) {} });
   var active = document.querySelector('.page.active');
-  var forms = ['p-edit-profile', 'p-security', 'p-chips-sale', 'p-chips-contact', 'p-chips-stock', 'p-chips-import', 'p-money-settings', 'p-command', 'p-sheets', 'p-push'];
+  var forms = ['p-edit-profile', 'p-security', 'p-chips-sale', 'p-chips-contact', 'p-chips-stock', 'p-chips-import', 'p-money-settings', 'p-command', 'p-sheets', 'p-push', 'p-box'];
   if (active && forms.indexOf(active.id) >= 0) translateDom();   // don't wipe in-progress input
   else if (active) { try { nav(active.id.slice(2), null); } catch (e) {} }   // re-render + translate
 }
@@ -3188,6 +3190,7 @@ function cloudRefreshViews() {
 <div id="p-command" class="page"><div class="form-narrow" id="cmd-box"></div></div>
 <div id="p-sheets" class="page"><div class="form-narrow" id="sheets-box"></div></div>
 <div id="p-push" class="page"><div class="form-narrow" id="push-box"></div></div>
+<div id="p-box" class="page"><div class="form-narrow" id="box-view"></div></div>
 <div id="p-money" class="page"><div class="form-narrow" id="mn-overview"></div></div>
 <div id="p-venture" class="page"><div class="form-narrow" id="mn-venture"></div></div>
 <div id="p-savings" class="page"><div class="form-narrow" id="mn-savings"></div></div>
@@ -3513,6 +3516,7 @@ const PINFO = {
   command:          {title:'Command',             sub:'Type or say what happened'},
   sheets:           {title:'Google Sheets',       sub:'Send ChipsMe records to your sheet'},
   push:             {title:'Phone notifications', sub:'Daily cashback and ChipsMe summary'},
+  box:              {title:'Home Screen box', sub:'Your figures on the iPhone Home Screen'},
   money:            {title:'Overview',            sub:'All your money in one place'},
   venture:          {title:'Second business',     sub:'Income, costs and capital'},
   savings:          {title:'Savings',             sub:'Deposits and withdrawals'},
@@ -3554,7 +3558,7 @@ function nav(id, el) {
   if (id==='notifications') renderNotifications();
   if (id==='security') renderSecurity();
   if (id==='language') renderLanguage();
-  if ((id.indexOf('chips') === 0 || MN_PAGE_IDS.indexOf(id) >= 0 || id === 'command' || id === 'sheets' || id === 'push') && typeof cmRender === 'function') cmRender(id);
+  if ((id.indexOf('chips') === 0 || MN_PAGE_IDS.indexOf(id) >= 0 || id === 'command' || id === 'sheets' || id === 'push' || id === 'box') && typeof cmRender === 'function') cmRender(id);
   try { setMobTab(id); } catch (e) {}
   translateDom();
 }
@@ -6533,7 +6537,7 @@ function saveEditProfile() {
 }
 
 var PROFILE_PAGES = ['profile', 'edit-profile', 'security', 'language', 'categories', 'budgets', 'planner', 'story', 'detector',
-  'money', 'venture', 'savings', 'money-settings', 'sheets', 'push',
+  'money', 'venture', 'savings', 'money-settings', 'sheets', 'push', 'box',
   'chips', 'chips-sale', 'chips-contacts', 'chips-contact', 'chips-stock', 'chips-history', 'chips-import'];
 
 document.getElementById('f-date').value = today();

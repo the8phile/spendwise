@@ -57,6 +57,7 @@ function cmSync() {
   return cmStore.sync().then(function (ok) {
     if (ok && typeof runDetector === 'function') runDetector();
     if (ok && typeof sheetsAuto === 'function') sheetsAuto();
+    if (ok && typeof boxAuto === 'function') boxAuto();
     var a = document.querySelector('.page.active');
     if (a && a.id === 'p-chips-history') cmHistoryList();   // keeps the search box focused
     else if (a && ['p-chips', 'p-chips-contacts', 'p-money', 'p-venture', 'p-savings'].indexOf(a.id) >= 0) { CM_PAGES[a.id.slice(2)](); translateDom(a); }

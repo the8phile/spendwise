@@ -1,5 +1,5 @@
-const CACHE = 'spendwise-v15';
-const PRECACHE = ['/', '/index.html', '/manifest.json', '/i18n.js', '/chipsme.js', '/money.js', '/commands.js', '/chipsme-store.js', '/chipsme-ui.js', '/money-ui.js', '/commands-ui.js', '/sheets-ui.js', '/notify-ui.js', '/sheets-script.gs', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-180.png'];
+const CACHE = 'spendwise-v16';
+const PRECACHE = ['/', '/index.html', '/manifest.json', '/i18n.js', '/chipsme.js', '/money.js', '/commands.js', '/chipsme-store.js', '/chipsme-ui.js', '/money-ui.js', '/commands-ui.js', '/sheets-ui.js', '/notify-ui.js', '/box-ui.js', '/home-box.js', '/sheets-script.gs', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-180.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(PRECACHE)).then(() => self.skipWaiting()));

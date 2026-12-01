@@ -191,7 +191,7 @@ CM_PAGES['money-settings'] = function () {
     + '<div class="ag-error"></div><button class="btn-primary" style="width:100%" onclick="mnSaveForm()">' + t('Save changes') + '</button></div>'
     + '<div class="card cm-form"><div>' + t('Personal money now') + ': <b id="mn-now">' + cmMoneyText(MN.personal(mnRows(), expenses)) + '</b></div>'
     + '<button class="btn-ghost" onclick="mnSetBalance()">' + t('Set starting balance') + '</button></div>'
-    + '<div class="set-list">' + cmRow('ti-bell', t('Phone notifications'), "nav('push',null)") + cmRow('ti-table', 'Google Sheets', "nav('sheets',null)") + '</div>';
+    + '<div class="set-list">' + cmRow('ti-bell', t('Phone notifications'), "nav('push',null)") + cmRow('ti-table', 'Google Sheets', "nav('sheets',null)") + cmRow('ti-device-mobile', t('Home Screen box'), "nav('box',null)") + '</div>';
   function typed(key) { return s[key] === MONEY_DEFAULTS[key] ? '' : unescHtml(s[key]); }
   document.getElementById('mn-vname').value = typed('venture_name');
   document.getElementById('mn-sname').value = typed('savings_name');
