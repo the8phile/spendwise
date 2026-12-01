@@ -113,45 +113,60 @@ function cmMoney(type) {
   cmRefresh();
 }
 
-// ── New sale ──
+// ── New or edited sale ──
+var cmEditNext = '', cmEditing = null;
+function cmEdit(id) { cmEditNext = id; nav('chips-sale', null); }
 CM_PAGES['chips-sale'] = function () {
   var d = cmData();
+  var old = cmEditing = d.entries.find(function (e) { return e.offline_id === cmEditNext && e.entry_type === 'sale'; }) || null;
+  cmEditNext = '';
+  var chosen = old ? old.contact_id : cmContactId;
   var people = d.contacts.slice().sort(function (a, b) { return a.name.localeCompare(b.name); });
-  document.getElementById('cm-sale').innerHTML = cmHead(t('New sale'), 'chips') + '<div class="card cm-form">'
+  document.getElementById('cm-sale').innerHTML = cmHead(old ? t('Edit sale') : t('New sale'), 'chips') + '<div class="card cm-form">'
     + '<label class="f-label" for="cm-who">' + t('Customer or seller') + '</label><select class="f-select" id="cm-who" onchange="document.getElementById(\'cm-newwrap\').style.display=this.value?\'none\':\'\'">'
     + '<option value="">' + t('New person…') + '</option>'
-    + people.map(function (c) { return '<option translate="no" value="' + escHtml(c.contact_id) + '"' + (c.contact_id === cmContactId ? ' selected' : '') + '>' + c.name + '</option>'; }).join('') + '</select>'
-    + '<div class="cm-form" id="cm-newwrap" style="' + (cmContactId ? 'display:none' : '') + '"><label class="f-label" for="cm-newname">' + t('Name') + '</label><input class="f-input" id="cm-newname" maxlength="100">'
+    + people.map(function (c) { return '<option translate="no" value="' + escHtml(c.contact_id) + '"' + (c.contact_id === chosen ? ' selected' : '') + '>' + c.name + '</option>'; }).join('') + '</select>'
+    + '<div class="cm-form" id="cm-newwrap" style="' + (chosen ? 'display:none' : '') + '"><label class="f-label" for="cm-newname">' + t('Name') + '</label><input class="f-input" id="cm-newname" maxlength="100">'
     + '<label class="f-label" for="cm-newkind">' + t('Type') + '</label><select class="f-select" id="cm-newkind"><option value="customer">' + t('Customer') + '</option><option value="seller">' + t('Seller') + '</option></select></div>'
     + '<label class="f-label" for="cm-prod">' + t('Product') + '</label><select class="f-select" id="cm-prod" onchange="cmFillAmount()">'
     + d.products.map(function (p) { return '<option translate="no" value="' + escHtml(p.product_key) + '">' + p.name + '</option>'; }).join('') + '</select>'
     // type="text": a number input silently drops "4,8", the French way of writing it.
     + '<label class="f-label" for="cm-packets">' + t('Packets') + '</label><input class="f-input" id="cm-packets" type="text" inputmode="decimal" autocomplete="off" oninput="cmFillAmount()">'
     + '<label class="f-label" for="cm-amount">' + t('Amount') + '</label><input class="f-input" id="cm-amount" type="text" inputmode="decimal" autocomplete="off">'
-    + '<label class="f-label" for="cm-paid">' + t('Paid now') + '</label><input class="f-input" id="cm-paid" type="text" inputmode="decimal" autocomplete="off" placeholder="0">'
+    + '<div class="cm-form" style="' + (old && old.import_id ? 'display:none' : '') + '"><label class="f-label" for="cm-paid">' + t('Paid now') + '</label><input class="f-input" id="cm-paid" type="text" inputmode="decimal" autocomplete="off" placeholder="0"></div>'
     + '<label class="f-label" for="cm-date">' + t('Date') + '</label><input class="f-input" id="cm-date" type="date" value="' + today() + '">'
     + '<div class="ag-error"></div><button class="btn-primary" style="width:100%" onclick="cmSaveSale()">' + t('Save sale') + '</button></div>';
+  if (old) {
+    var values = { 'cm-prod': old.product_key, 'cm-packets': old.quantity, 'cm-amount': old.amount, 'cm-paid': old.paid, 'cm-date': old.date };
+    Object.keys(values).forEach(function (id) { document.getElementById(id).value = values[id]; });
+  }
 };
 function cmFillAmount() {
   var q = CM.parseQty(cmVal('cm-packets'));
   document.getElementById('cm-amount').value = q > 0 ? CM.round(q * cmProduct(cmVal('cm-prod')).price) : '';
 }
 function cmSaveSale() {
+  var old = cmEditing, imported = !!(old && old.import_id);
   var who = cmVal('cm-who'), newName = who ? '' : cmVal('cm-newname');
-  var q = CM.parseQty(cmVal('cm-packets')), amount = CM.parseMoney(cmVal('cm-amount')), paid = cmVal('cm-paid') ? CM.parseMoney(cmVal('cm-paid')) : 0;
-  if (!who && !newName) return cmError(t('Enter a name.'));
+  var q = CM.parseQty(cmVal('cm-packets')), amount = CM.parseMoney(cmVal('cm-amount'));
+  var paid = imported ? amount : cmVal('cm-paid') ? CM.parseMoney(cmVal('cm-paid')) : 0;
   if (!(q > 0)) return cmError(t('Enter the number of packets.'));
   if (!(amount > 0) || !(paid >= 0)) return cmError(t('Enter a valid amount.'));
+  // A walk-in sale may stay without a person while nothing is owed on it.
+  if (!who && !newName && !(old && !old.contact_id && paid >= amount)) return cmError(t('Enter a name.'));
   var key = cmVal('cm-prod'), product = cmProduct(key);
-  if (q > CM.stock(cmStore.rows('entries'), key) && !confirm(t('This is more than your recorded stock. Save anyway?'))) return;
-  if (!who) {
+  var back = old && !imported && old.product_key === key ? old.quantity : 0;   // its packets return first
+  if (!imported && q > CM.round(CM.stock(cmStore.rows('entries'), key) + back) && !confirm(t('This is more than your recorded stock. Save anyway?'))) return;
+  if (!who && newName) {
     who = cmId('c');
     cmStore.put('contacts', { contact_id: who, name: escHtml(newName), kind: cmVal('cm-newkind'), phone: '', quarter: '' });
   }
-  cmSaveEntry({ entry_type: 'sale', product_key: key, quantity: q, amount: amount, paid: paid,
-    unit_profit: product.unit_profit, contact_id: who, date: cmVal('cm-date') || today() });
-  toast(t('Sale saved'));
-  cmContactId = '';
+  var fields = { product_key: key, quantity: q, amount: amount, paid: paid, contact_id: who,
+    date: cmVal('cm-date') || (old ? old.date : today()) };
+  if (old) { cmStore.put('entries', CM.editedSale(old, fields, product.unit_profit)); cmChanged(); }
+  else cmSaveEntry(Object.assign({ entry_type: 'sale', unit_profit: product.unit_profit }, fields));
+  toast(old ? t('Saved') : t('Sale saved'));
+  cmEditing = null; cmContactId = '';
   nav('chips', null);
 }
 
@@ -220,7 +235,9 @@ function cmEntryList(entries, d) {
       e.quantity ? cmQty(e.quantity) + ' × <span translate="no">' + (prods[e.product_key] || '') + '</span>' : ''].filter(Boolean).join(' · ');
     return '<div class="notif-row"><div style="min-width:0;flex:1"><div class="nr-title">' + t(CM_TYPE_LABEL[e.entry_type] || e.entry_type)
       + (e.import_id ? ' · ' + t('Imported') : '') + '</div><div class="nr-desc">' + detail + '</div></div>'
-      + '<div style="text-align:right">' + (e.amount ? money(e.amount) : '') + '<br><button class="text-link" onclick="cmDelete(\'' + escHtml(e.offline_id) + '\')">' + t('Delete') + '</button></div></div>';
+      + '<div style="text-align:right">' + (e.amount ? money(e.amount) : '') + '<br>'
+      + (e.entry_type === 'sale' ? '<button class="text-link" style="margin-right:12px" onclick="cmEdit(\'' + escHtml(e.offline_id) + '\')">' + t('Edit') + '</button>' : '')
+      + '<button class="text-link" onclick="cmDelete(\'' + escHtml(e.offline_id) + '\')">' + t('Delete') + '</button></div></div>';
   }).join('') + (more > 0 ? '<div class="notif-row nr-desc">' + t('{n} older records not shown', { n: more }) + '</div>' : '') + '</div>';
 }
 function cmDelete(id) {

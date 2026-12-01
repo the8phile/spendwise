@@ -105,3 +105,11 @@ test('shared sheet cases give the same figures as the server', () => {
   assert.equal(CM.totalOwed(cases.entries), x.owed);
   assert.equal(CM.capital(products, cases.entries), x.capital);
 });
+test('an edited sale keeps its identity and its profit unless the product changes', () => {
+  const old = e('sale', { offline_id: 's1', product_key: 'mini', quantity: 1, amount: 2000, paid: 500, unit_profit: 150 });
+  const same = CM.editedSale(old, { product_key: 'mini', quantity: 2, amount: 4000, paid: 500 }, 200);
+  assert.deepEqual([same.offline_id, same.quantity, same.unit_profit, same.paid], ['s1', 2, 150, 500]);
+  assert.equal(CM.editedSale(old, { product_key: 'max' }, 250).unit_profit, 250);
+  const imported = CM.editedSale({ ...old, import_id: 'imp' }, { amount: 3000, paid: 0 }, 200);
+  assert.deepEqual([imported.import_id, imported.paid], ['imp', 3000]);
+});

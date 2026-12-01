@@ -106,6 +106,14 @@ var CM = (function () {
       .filter(function (x) { return x.qty <= x.product.low_stock; });
   }
 
+  /* An edited sale keeps its identity; an imported one stays imported and fully paid. */
+  function editedSale(old, fields, productProfit) {
+    var row = Object.assign({}, old, fields);
+    if (row.product_key !== old.product_key) row.unit_profit = productProfit;
+    if (old.import_id) row.paid = row.amount;
+    return row;
+  }
+
   /* Turn an import file into records. Validates everything; throws before returning
    * anything if any part is wrong. choices = { merge: {key: targetKey}, kind: {key: kind} } */
   function buildImport(file, choices, importId, escape) {
@@ -146,5 +154,6 @@ var CM = (function () {
 
   return { DEFAULT_PRODUCTS: DEFAULT_PRODUCTS, parseQty: parseQty, parseMoney: parseMoney, round: round,withDefaults: withDefaults, stock: stock,
            balances: balances, totalOwed: totalOwed, cash: cash, profit: profit, stockValue: stockValue,
-           capital: capital, contactStats: contactStats, lowStock: lowStock, buildImport: buildImport };
+           capital: capital, contactStats: contactStats, lowStock: lowStock, buildImport: buildImport,
+           editedSale: editedSale };
 })();
