@@ -848,7 +848,7 @@ def cashback_rows(token):
     return [r for r in client.get("/api/ledger", headers=auth(token)).json() if r["entry_type"] == "cashback"]
 
 
-def cashback_on(token, rate=3.5, enabled=True):
+def cashback_on(token, rate=4, enabled=True):
     return client.put("/api/push/cashback", headers=auth(token), json={"enabled": enabled, "rate": rate})
 
 
@@ -859,7 +859,7 @@ def test_push_settings(token, pushed):
     assert len(first["public_key"]) > 80 and client.get("/api/push", headers=h).json()["public_key"] == first["public_key"]
     assert cashback_on(token, rate=0).status_code == 422 and cashback_on(token, rate=101).status_code == 422
     assert cashback_on(token).status_code == 200
-    assert client.get("/api/push", headers=h).json()["cashback"] == {"enabled": True, "rate": 3.5}
+    assert client.get("/api/push", headers=h).json()["cashback"] == {"enabled": True, "rate": 4}
     assert "cashback" not in client.get("/api/prefs", headers=h).json()
     assert client.get("/api/push").status_code == 401
 
@@ -907,9 +907,9 @@ def test_morning_adds_cashback_once_a_day(token, pushed):
     assert cron("morning").json()["done"] == 1
     assert cron("morning").json()["done"] == 0
     row, = cashback_rows(token)
-    assert (row["amount"], row["entity"], row["offline_id"]) == (9.59, "savings", "cashback-" + srv.local_day())
+    assert (row["amount"], row["entity"], row["offline_id"]) == (10.96, "savings", "cashback-" + srv.local_day())
     assert cashback_rows(idle) == []
-    assert [s[2] for s in pushed.sent] == ["+9.59 FCFA added. Savings: 100 009.59 FCFA."]
+    assert [s[2] for s in pushed.sent] == ["+10.96 FCFA added. Savings: 100 010.96 FCFA."]
     client.delete("/api/ledger/" + row["offline_id"], headers=auth(token))
     cron("morning")
     assert [r["deleted"] for r in cashback_rows(token)] == [True] and len(pushed.sent) == 1
@@ -974,3 +974,37 @@ def test_changing_the_password_drops_every_device(token, pushed):
     assert changed.status_code == 204
     assert client.get("/api/push", headers=auth(token)).json()["devices"] == 0
 
+
+def test_a_sale_below_cost_keeps_its_negative_profit(token):
+    h = auth(token)
+    sale = {"offline_id": "low", "entry_type": "sale", "quantity": 1, "unit_profit": -1800}
+    assert client.put("/api/ledger", headers=h, json=[sale]).status_code == 200
+    assert client.get("/api/ledger", headers=h).json()[0]["unit_profit"] == -1800
+
+
+def dated(token, oid, kind, value, day):
+    client.put("/api/ledger", headers=auth(token), json=[
+        {"offline_id": oid, "entity": "savings", "entry_type": kind, "amount": value, "date": day}])
+
+
+def test_a_record_that_arrives_late_corrects_the_cashback(token, pushed, monkeypatch):
+    monkeypatch.setattr(srv, "local_day", lambda: "2026-03-02")
+    dated(token, "a", "deposit", 100000, "2026-03-01")
+    cashback_on(token)
+    cron("morning")
+    monkeypatch.setattr(srv, "local_day", lambda: "2026-03-03")
+    cron("morning")
+    cashback_on(token, rate=8)                                    # a new rate leaves past days alone
+    dated(token, "b", "withdraw", 50000, "2026-03-01")            # reaches the server two days late
+    monkeypatch.setattr(srv, "local_day", lambda: "2026-03-04")
+    cron("morning")
+    rows = {r["date"]: r for r in cashback_rows(token)}
+    assert [rows[d]["amount"] for d in ("2026-03-02", "2026-03-03")] == [5.48, 5.48]
+    assert [rows[d]["rev"] for d in ("2026-03-02", "2026-03-03")] == [1, 1]
+    assert rows["2026-03-04"]["amount"] == 10.96
+
+
+def test_money_saved_today_earns_from_tomorrow(token, pushed):
+    dated(token, "a", "deposit", 100000, srv.local_day())
+    cashback_on(token)
+    assert cron("morning").json()["done"] == 0

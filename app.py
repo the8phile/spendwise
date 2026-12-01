@@ -433,7 +433,7 @@ class EntryIn(BaseModel):
     quantity: Num = 0
     amount: Num = 0
     paid: Num = 0
-    unit_profit: Num = 0
+    unit_profit: float = Field(0, allow_inf_nan=False)   # a sale below cost makes a loss
     contact_id: Ref = ""
     note: str = Field("", max_length=5000)
     date: str = Field("", pattern=r"^(\d{4}-\d{2}-\d{2})?$")
@@ -1066,27 +1066,56 @@ def push_cashback(body: CashbackIn, user: PushUser):
     return body.model_dump()
 
 
+def savings_balance(conn, user_id: str, before: str = "9999-99-99") -> float:
+    """Savings as the app computes it, from the records dated before a day."""
+    return one_value(conn, (
+        "SELECT COALESCE(SUM(CASE WHEN entry_type = 'withdraw' THEN -amount "
+        "WHEN entry_type IN ('deposit', 'cashback') THEN amount ELSE 0 END), 0) "
+        "FROM ledger_entries WHERE user_id = :u AND entity = 'savings' AND deleted = 0 AND date < :d"),
+        u=user_id, d=before)
+
+
+def correct_cashback(conn, user_id: str, day: str) -> None:
+    """A record that reached the server late changes what a past day earned. The rate that
+    day used is kept in the note."""
+    since = (date.fromisoformat(day) - timedelta(days=7)).isoformat()
+    rows = conn.execute(text(
+        "SELECT offline_id, date, amount, note FROM ledger_entries WHERE user_id = :u AND entity = 'savings' "
+        "AND entry_type = 'cashback' AND deleted = 0 AND date >= :s AND date < :d ORDER BY date"),
+        {"u": user_id, "s": since, "d": day}).mappings().all()
+    for row in rows:   # oldest first: each day builds on the one before
+        try:
+            rate = float(row["note"])
+        except (TypeError, ValueError):
+            continue
+        right = notify.cashback(savings_balance(conn, user_id, row["date"]), rate)
+        if abs(right - row["amount"]) >= 0.005:
+            conn.execute(text("UPDATE ledger_entries SET amount = :a, rev = rev + 1, updated_at = :t "
+                              "WHERE user_id = :u AND offline_id = :i"),
+                         {"a": right, "t": now(), "u": user_id, "i": row["offline_id"]})
+
+
 def morning_job(user_id: str, day: str) -> bool:
-    """Adds today's cashback. The id holds the date, so a day is added once and stays deleted."""
+    """Adds today's cashback on what was saved before today. The id holds the date, so a day
+    is added once and stays deleted."""
     with engine.begin() as conn:
         settings = load_cashback(conn, user_id)
         if not settings["enabled"]:
             return False
-        balance = one_value(conn, (
-            "SELECT COALESCE(SUM(CASE WHEN entry_type = 'withdraw' THEN -amount "
-            "WHEN entry_type IN ('deposit', 'cashback') THEN amount ELSE 0 END), 0) "
-            "FROM ledger_entries WHERE user_id = :u AND entity = 'savings' AND deleted = 0"), u=user_id)
-        added = notify.cashback(balance, settings["rate"])
+        correct_cashback(conn, user_id, day)
+        added = notify.cashback(savings_balance(conn, user_id, day), settings["rate"])
         if added <= 0:
             return False
         new = conn.execute(text(
             "INSERT INTO ledger_entries (user_id, offline_id, entity, entry_type, product_key, quantity, amount, "
             "paid, unit_profit, contact_id, note, date, import_id, rev, deleted, updated_at) VALUES "
-            "(:u, :i, 'savings', 'cashback', '', 0, :a, 0, 0, '', '', :d, '', 0, 0, :t) "
+            "(:u, :i, 'savings', 'cashback', '', 0, :a, 0, 0, '', :n, :d, '', 0, 0, :t) "
             "ON CONFLICT (user_id, offline_id) DO NOTHING"),
-            {"u": user_id, "i": "cashback-" + day, "a": added, "d": day, "t": now()}).rowcount
+            {"u": user_id, "i": "cashback-" + day, "a": added, "n": str(settings["rate"]), "d": day,
+             "t": now()}).rowcount
+        total = round(savings_balance(conn, user_id), 2)
     if new:
-        push_to(user_id, lambda lang: notify.morning_message(lang, added, round(balance + added, 2)))
+        push_to(user_id, lambda lang: notify.morning_message(lang, added, total))
     return bool(new)
 
 

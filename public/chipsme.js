@@ -88,7 +88,7 @@ var CM = (function () {
    * that profit to capital, whether it is paid now or owed. sheet_tables.py does the same. */
   function stockValue(products, entries) {
     return sum(products, function (p) {
-      return Math.max(stock(entries, p.product_key), 0) * Math.max(p.price - (Number(p.unit_profit) || 0), 0);
+      return Math.max(stock(entries, p.product_key), 0) * packetCost(p);
     });
   }
   function capital(products, entries) {
@@ -114,10 +114,20 @@ var CM = (function () {
   function typedMoney(raw, was) {
     return was !== null && was !== undefined && raw === String(was) ? was : parseMoney(raw);
   }
+  /* What one packet cost: the price minus the usual profit. */
+  function packetCost(p) { return Math.max((Number(p.price) || 0) - (Number(p.unit_profit) || 0), 0); }
+  /* Profit per packet this sale really made: money received minus what the packets cost.
+   * So capital moves by exactly this profit, with a discount, an extra or a gift. */
+  function saleProfit(product, quantity, amount) {
+    return quantity > 0 ? amount / quantity - packetCost(product) : 0;
+  }
   /* An edited sale keeps its identity; an imported one stays imported and fully paid. */
-  function editedSale(old, fields, productProfit) {
+  function editedSale(old, fields, product) {
     var row = Object.assign({}, old, fields);
-    if (row.product_key !== old.product_key) row.unit_profit = productProfit;
+    var moved = row.product_key !== old.product_key;
+    // Imported history has its own recorded profit; it never touches capital.
+    if (old.import_id) { if (moved) row.unit_profit = product.unit_profit; }
+    else if (moved || row.quantity !== old.quantity || row.amount !== old.amount) row.unit_profit = saleProfit(product, row.quantity, row.amount);
     if (old.import_id) row.paid = row.amount;
     row.rev = (old.rev || 0) + 1;
     return row;
@@ -225,5 +235,6 @@ var CM = (function () {
            editedSale: editedSale, ready: ready, missingKeys: missingKeys,
            typedMoney: typedMoney, canBeNone: canBeNone,
            missingPackets: missingPackets, missingCash: missingCash,
-           foundPackets: foundPackets, cashFound: cashFound, COUNT_NOTE: COUNT_NOTE };
+           foundPackets: foundPackets, cashFound: cashFound, COUNT_NOTE: COUNT_NOTE,
+           saleProfit: saleProfit };
 })();

@@ -39,6 +39,8 @@ in row 2, headers in row 4 and data from row 5. Records are ordered by date, und
   Gain is packets times profit per packet.
 - Missing counted cash (`cash_short`) shows in `SW Credit` as `Cash to repay`: cash goes down and
   money owed goes up.
+- A sale's gain is the money received minus what its packets cost (price minus usual profit), so
+  a discounted sale shows less gain, or a negative one.
 - `SW Credit` also has three sale-related types. `Old debt`: Added is the debt. `Credit sale` (a sale paid less than
   its price): Added is the price, Paid is what was paid at sale. `Payment`: Paid is the amount. A sale
   paid more than its price shows the extra as a `Payment`. Total Added minus total Paid equals the

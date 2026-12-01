@@ -37,3 +37,18 @@ test('the two daily jobs are scheduled for 08:00 and 20:00 in Cameroon', () => {
   const config = JSON.parse(readFileSync(new URL('./vercel.json', import.meta.url), 'utf8'));
   assert.deepEqual(config.crons, [{ path: '/api/cron/morning', schedule: '0 7 * * *' }, { path: '/api/cron/evening', schedule: '0 19 * * *' }]);
 });
+test('an open page reloads in the background after an update, but never over a form', () => {
+  const script = html.split('SERVICE WORKER (hosted only)')[1].match(/<script>([\s\S]*?)<\/script>/)[1];
+  for (const [controlled, typing, expected] of [[true, false, 1], [true, true, 0], [false, false, 0]]) {
+    const on = {}, doc = { hidden: false, addEventListener: (n, f) => { on[n] = f; }, querySelector: () => (typing ? {} : null) };
+    let reloads = 0, updates = 0;
+    const location = { protocol: 'https:', hostname: 'x', href: 'x', reload: () => reloads++ };
+    const serviceWorker = { controller: controlled ? {} : null, addEventListener: (n, f) => { on[n] = f; },
+      register: () => new Promise(() => {}), getRegistration: async () => ({ update: async () => updates++ }) };
+    new Function('window', 'navigator', 'document', 'location', 'console', script)({ location }, { serviceWorker }, doc, location, console);
+    on.controllerchange();
+    assert.equal(reloads, 0, 'not while it is being used');
+    doc.hidden = true; on.visibilitychange();
+    assert.equal(reloads, expected, JSON.stringify([controlled, typing]));
+  }
+});

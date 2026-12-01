@@ -42,7 +42,7 @@ test('stock value, owed and capital', () => {
 });
 test('each sale adds its profit to capital, paid or not; payments and restocks do not', () => {
   const products = CM.withDefaults([]);
-  const start = [e('opening_stock', { product_key: 'mini', quantity: 31 }), e('opening_cash', { amount: 1000 })];
+  const start = [e('opening_stock', { product_key: 'mini', quantity: 40 }), e('opening_cash', { amount: 1000 })];
   const base = CM.capital(products, start);
   const sale = (paid) => e('sale', { product_key: 'mini', quantity: 5, amount: 10000, paid, unit_profit: 200, contact_id: 'a' });
   assert.equal(CM.capital(products, [...start, sale(10000)]), base + 1000);
@@ -120,12 +120,15 @@ test('shared sheet cases give the same figures as the server', () => {
   assert.equal(CM.totalOwed(cases.entries), x.owed);
   assert.equal(CM.capital(products, cases.entries), x.capital);
 });
-test('an edited sale keeps its identity and its profit unless the product changes', () => {
+test('an edited sale keeps its identity, and its profit follows changed figures', () => {
   const old = e('sale', { offline_id: 's1', product_key: 'mini', quantity: 1, amount: 2000, paid: 500, unit_profit: 150 });
-  const same = CM.editedSale(old, { product_key: 'mini', quantity: 2, amount: 4000, paid: 500 }, 200);
-  assert.deepEqual([same.offline_id, same.quantity, same.unit_profit, same.paid], ['s1', 2, 150, 500]);
-  assert.equal(CM.editedSale(old, { product_key: 'max' }, 250).unit_profit, 250);
-  const imported = CM.editedSale({ ...old, import_id: 'imp' }, { amount: 3000, paid: 0 }, 200);
+  const mini = { price: 2000, unit_profit: 200 };
+  const same = CM.editedSale(old, { product_key: 'mini', quantity: 1, amount: 2000, paid: 0 }, mini);
+  assert.deepEqual([same.offline_id, same.unit_profit, same.paid], ['s1', 150, 0]);   // figures unchanged
+  assert.equal(CM.editedSale(old, { quantity: 2, amount: 3800 }, mini).unit_profit, 100);
+  assert.equal(CM.editedSale(old, { product_key: 'max' }, { price: 2000, unit_profit: 250 }).unit_profit, 250);
+  assert.equal(CM.editedSale({ ...old, import_id: 'imp' }, { product_key: 'max' }, { price: 2000, unit_profit: 250 }).unit_profit, 250);
+  const imported = CM.editedSale({ ...old, import_id: 'imp' }, { amount: 3000, paid: 0 }, mini);
   assert.deepEqual([imported.import_id, imported.paid], ['imp', 3000]);
 });
 test('cash and stock are unknown until their opening figures are entered, 0 included', () => {
@@ -149,8 +152,8 @@ test('missing person keys are listed once each', () => {
 });
 test('an edit raises the revision', () => {
   const old = e('sale', { offline_id: 's1', product_key: 'mini' });
-  assert.equal(CM.editedSale(old, {}, 200).rev, 1);
-  assert.equal(CM.editedSale({ ...old, rev: 4 }, {}, 200).rev, 5);
+  assert.equal(CM.editedSale(old, {}, { price: 2000, unit_profit: 200 }).rev, 1);
+  assert.equal(CM.editedSale({ ...old, rev: 4 }, {}, { price: 2000, unit_profit: 200 }).rev, 5);
 });
 test('a figure left as it was stays exactly as stored', () => {
   assert.equal(CM.typedMoney('250.125', 250.125), 250.125);
@@ -161,17 +164,17 @@ test('a figure left as it was stays exactly as stored', () => {
 test('products never counted and never moved can be set to none in one step', () => {
   const products = [{ product_key: 'mini' }, { product_key: 'max' }, { product_key: 'peanut' }];
   const some = [e('restock', { product_key: 'peanut', quantity: 2 }), e('sale', { product_key: 'max', quantity: 5, import_id: 'i' })];
-  const counted = [e('opening_stock', { product_key: 'mini', quantity: 31 }), ...some];
+  const counted = [e('opening_stock', { product_key: 'mini', quantity: 40 }), ...some];
   assert.deepEqual(plain(CM.canBeNone(products, counted).map((p) => p.product_key)), ['max']);
   assert.deepEqual(plain(CM.canBeNone(products, some)), []);   // nothing counted yet
 });
 test('a lower count of a counted product shows how many packets are missing', () => {
-  const counted = [e('opening_stock', { product_key: 'mini', quantity: 31 })];
-  assert.equal(CM.missingPackets(counted, 'mini', 25), 6);
-  assert.equal(CM.missingPackets(counted, 'mini', 31), 0);
+  const counted = [e('opening_stock', { product_key: 'mini', quantity: 40 })];
+  assert.equal(CM.missingPackets(counted, 'mini', 34), 6);
   assert.equal(CM.missingPackets(counted, 'mini', 40), 0);
-  assert.equal(CM.missingPackets([...counted, e('sale', { product_key: 'mini', quantity: 5.6, contact_id: 'a' })], 'mini', 25), 0.4);
-  assert.equal(CM.missingPackets([e('restock', { product_key: 'mini', quantity: 31 })], 'mini', 25), 0);   // never counted
+  assert.equal(CM.missingPackets(counted, 'mini', 55), 0);
+  assert.equal(CM.missingPackets([...counted, e('sale', { product_key: 'mini', quantity: 5.6, contact_id: 'a' })], 'mini', 34), 0.4);
+  assert.equal(CM.missingPackets([e('restock', { product_key: 'mini', quantity: 40 })], 'mini', 34), 0);   // never counted
 });
 test('missing cash becomes money owed: capital and profit stay the same', () => {
   const products = CM.withDefaults([]);
@@ -208,4 +211,15 @@ test('money found again first repays the recorded shortage', () => {
   assert.equal(CM.cashFound(short, 30000, 'me'), 0);
   assert.equal(CM.cashFound([...short, e('payment', { amount: 10000, contact_id: 'me' })], 90000, 'me'), 0);
   assert.equal(CM.cashFound([e('cash_short', { amount: 10, contact_id: 'me' })], 90, 'me'), 0);   // cash never set
+});
+test('profit follows the money received, so capital moves by exactly the profit', () => {
+  const products = CM.withDefaults([]), mini = products[0];
+  assert.deepEqual([[5, 10000], [5, 9000], [5, 12000], [1, 0]].map(([q, a]) => CM.saleProfit(mini, q, a)), [200, 0, 600, -1800]);
+  assert.equal(CM.saleProfit(mini, 0, 100), 0);
+  const start = [e('opening_stock', { product_key: 'mini', quantity: 40 }), e('opening_cash', { amount: 1000 })];
+  for (const [q, amount] of [[5, 9000], [5, 9500], [3, 5000], [1, 0]]) {
+    const sale = e('sale', { product_key: 'mini', quantity: q, amount, paid: 0, unit_profit: CM.saleProfit(mini, q, amount), contact_id: 'a' });
+    assert.equal(CM.capital(products, [...start, sale]) - CM.capital(products, start),
+      CM.profit([sale], '2026-01-01', '2026-12-31').profit, q + ' for ' + amount);
+  }
 });

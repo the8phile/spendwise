@@ -143,7 +143,7 @@ var CMD = (function () {
       var e = { entity: spec.entity || 'chipsme', entry_type: spec.type,
         amount: spec.amount || r.kind === 'loss' ? r.amount : 0, date: r.date, note: r.note };
       if (spec.product) { e.product_key = r.product; e.quantity = r.packets; }
-      if (spec.paid) { e.paid = r.paid; e.unit_profit = product(ctx, r.product).unit_profit; }
+      if (spec.paid) { e.paid = r.paid; e.unit_profit = CM.saleProfit(product(ctx, r.product), r.packets, r.amount); }
       if (spec.person) e.contact_id = who;
       out.entries.push(e);
     });

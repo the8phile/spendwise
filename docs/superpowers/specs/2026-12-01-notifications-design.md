@@ -40,7 +40,10 @@ opened.
 
 For each account with cashback on:
 
-- Balance is Savings as the app computes it: deposits minus withdrawals plus cashback.
+- Balance is Savings as the app computes it (deposits minus withdrawals plus cashback), from the
+  records dated before today. Money saved today earns from tomorrow.
+- First, the cashback of the last seven days is recomputed, at each day's own rate, so a record
+  that reached the server late is taken into account.
 - Cashback is balance × rate ÷ 100 ÷ 365, rounded to two decimals. Nothing happens when the balance
   or the result is 0 or less.
 - It is saved as a new savings record type, `cashback`, with the id `cashback-<date>`. So a day is

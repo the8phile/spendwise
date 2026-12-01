@@ -7497,6 +7497,14 @@ function openSettings() { nav('profile', null); }
 (function(){
   if(window.location.protocol!=='https:'&&!(location.hostname==='localhost'||location.hostname==='127.0.0.1'))return;
   if(!('serviceWorker' in navigator))return;
+  // A new version has taken over: reload once the app is in the background, so no screen
+  // keeps running old money rules. Never while a form is open: typing would be lost.
+  var controlled=!!navigator.serviceWorker.controller, stale=false;
+  navigator.serviceWorker.addEventListener('controllerchange',function(){ if(controlled)stale=true; controlled=true; });
+  document.addEventListener('visibilitychange',function(){
+    if(document.hidden){ if(stale&&!document.querySelector('.page.active input, .page.active textarea'))location.reload(); }
+    else navigator.serviceWorker.getRegistration().then(function(r){ if(r)return r.update(); }).catch(function(){});
+  });
   navigator.serviceWorker.register('/service-worker.js',{scope:'/'})
     .then(function(r){console.log('[SW] Registered');navigator.serviceWorker.ready.then(function(rr){if(rr.active)rr.active.postMessage({type:'CACHE_PAGE',url:location.href});});})
     .catch(function(e){console.warn('[SW] Failed:',e.message);});

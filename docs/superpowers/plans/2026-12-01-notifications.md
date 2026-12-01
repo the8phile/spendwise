@@ -77,13 +77,13 @@ def test_other_addresses_are_refused(url):
 
 
 def test_cashback_is_one_day_of_the_yearly_rate():
-    assert notify.cashback(100000, 3.5) == 9.59
-    assert notify.cashback(0, 3.5) == notify.cashback(-5, 3.5) == notify.cashback(100000, 0) == 0
+    assert notify.cashback(100000, 4) == 10.96
+    assert notify.cashback(0, 4) == notify.cashback(-5, 4) == notify.cashback(100000, 0) == 0
 
 
 def test_messages_in_both_languages():
     assert notify.amount(1234567, "en") == "1 234 567" and notify.amount(9.5, "fr") == "9,50"
-    assert notify.morning_message("en", 9.59, 100009.59)[1] == "+9.59 FCFA added. Savings: 100 009.59 FCFA."
+    assert notify.morning_message("en", 10.96, 100010.96)[1] == "+10.96 FCFA added. Savings: 100 010.96 FCFA."
     day = {"sales_count": 2, "packets": 5, "sales": 10000, "profit": -1000, "losses": 2000}
     assert notify.evening_message("en", day)[1] == (
         "5 packets sold, 10 000 FCFA sales, -1 000 FCFA profit. Losses: 2 000 FCFA.")
@@ -283,7 +283,7 @@ def cashback_rows(token):
     return [r for r in client.get("/api/ledger", headers=auth(token)).json() if r["entry_type"] == "cashback"]
 
 
-def cashback_on(token, rate=3.5, enabled=True):
+def cashback_on(token, rate=4, enabled=True):
     return client.put("/api/push/cashback", headers=auth(token), json={"enabled": enabled, "rate": rate})
 
 
@@ -294,7 +294,7 @@ def test_push_settings(token, pushed):
     assert len(first["public_key"]) > 80 and client.get("/api/push", headers=h).json()["public_key"] == first["public_key"]
     assert cashback_on(token, rate=0).status_code == 422 and cashback_on(token, rate=101).status_code == 422
     assert cashback_on(token).status_code == 200
-    assert client.get("/api/push", headers=h).json()["cashback"] == {"enabled": True, "rate": 3.5}
+    assert client.get("/api/push", headers=h).json()["cashback"] == {"enabled": True, "rate": 4}
     assert "cashback" not in client.get("/api/prefs", headers=h).json()
     assert client.get("/api/push").status_code == 401
 
@@ -342,9 +342,9 @@ def test_morning_adds_cashback_once_a_day(token, pushed):
     assert cron("morning").json()["done"] == 1
     assert cron("morning").json()["done"] == 0
     row, = cashback_rows(token)
-    assert (row["amount"], row["entity"], row["offline_id"]) == (9.59, "savings", "cashback-" + srv.local_day())
+    assert (row["amount"], row["entity"], row["offline_id"]) == (10.96, "savings", "cashback-" + srv.local_day())
     assert cashback_rows(idle) == []
-    assert [s[2] for s in pushed.sent] == ["+9.59 FCFA added. Savings: 100 009.59 FCFA."]
+    assert [s[2] for s in pushed.sent] == ["+10.96 FCFA added. Savings: 100 010.96 FCFA."]
     client.delete("/api/ledger/" + row["offline_id"], headers=auth(token))
     cron("morning")
     assert [r["deleted"] for r in cashback_rows(token)] == [True] and len(pushed.sent) == 1

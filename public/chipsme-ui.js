@@ -74,7 +74,7 @@ function cmOpen(page, contactId) { cmContactId = contactId || ''; nav(page, null
 // ── Overview ──
 /* Says exactly which opening figures keep Cash, Stock value or Capital "Not set". */
 function cmNames(products) { return products.map(function (p) { return p.name; }).join(', '); }
-/* "31 packets", or "Not set" while the product has no opening count. */
+/* "40 packets", or "Not set" while the product has no opening count. */
 function cmLeft(d, r, p) {
   return r.product(p.product_key) ? cmQty(CM.stock(d.entries, p.product_key)) + ' ' + t('packets') : t('Not set');
 }
@@ -213,7 +213,8 @@ function cmSaveSale() {
   if (!(amount > 0 || (old && amount === old.amount)) || !(paid >= 0)) return cmError(t('Enter a valid amount.'));
   // A walk-in sale may stay without a person while nothing is owed on it.
   if (!who && !newName && !(old && !old.contact_id && paid >= amount)) return cmError(t('Enter a name.'));
-  var key = cmVal('cm-prod'), product = cmProduct(key) || { unit_profit: old.unit_profit };
+  // A product no longer listed keeps the old sale's own price and profit.
+  var key = cmVal('cm-prod'), product = cmProduct(key) || { price: old.amount / old.quantity, unit_profit: old.unit_profit };
   var back = old && !imported && old.product_key === key ? old.quantity : 0;   // its packets return first
   if (!imported && q > CM.round(CM.stock(cmStore.rows('entries'), key) + back) && !confirm(t('This is more than your recorded stock. Save anyway?'))) return;
   if (!who && newName) {
@@ -222,8 +223,8 @@ function cmSaveSale() {
   }
   var fields = { product_key: key, quantity: q, amount: amount, paid: paid, contact_id: who,
     date: cmVal('cm-date') || (old ? old.date : today()) };
-  if (old) { cmStore.put('entries', CM.editedSale(old, fields, product.unit_profit)); cmChanged(); }
-  else cmSaveEntry(Object.assign({ entry_type: 'sale', unit_profit: product.unit_profit }, fields));
+  if (old) { cmStore.put('entries', CM.editedSale(old, fields, product)); cmChanged(); }
+  else cmSaveEntry(Object.assign({ entry_type: 'sale', unit_profit: CM.saleProfit(product, q, amount) }, fields));
   toast(old ? t('Saved') : t('Sale saved'));
   cmEditing = null; cmContactId = '';
   nav('chips', null);

@@ -37,13 +37,13 @@ def test_other_addresses_are_refused(url):
 
 
 def test_cashback_is_one_day_of_the_yearly_rate():
-    assert notify.cashback(100000, 3.5) == 9.59
-    assert notify.cashback(0, 3.5) == notify.cashback(-5, 3.5) == notify.cashback(100000, 0) == 0
+    assert notify.cashback(100000, 4) == 10.96
+    assert notify.cashback(0, 4) == notify.cashback(-5, 4) == notify.cashback(100000, 0) == 0
 
 
 def test_messages_in_both_languages():
     assert notify.amount(1234567, "en") == "1 234 567" and notify.amount(9.5, "fr") == "9,50"
-    assert notify.morning_message("en", 9.59, 100009.59)[1] == "+9.59 FCFA added. Savings: 100 009.59 FCFA."
+    assert notify.morning_message("en", 10.96, 100010.96)[1] == "+10.96 FCFA added. Savings: 100 010.96 FCFA."
     day = {"sales_count": 2, "packets": 5, "sales": 10000, "profit": -1000, "losses": 2000}
     assert notify.evening_message("en", day)[1] == (
         "5 packets sold, 10 000 FCFA sales, -1 000 FCFA profit. Losses: 2 000 FCFA.")
