@@ -7166,6 +7166,7 @@ async function scanReceipt() {
         currency:     (USER_PROFILE && USER_PROFILE.currency) || 'FCFA'
       });
     } catch (e) {
+      if (e.status === 403) throw new Error(t('AI features are not enabled for this account.'));
       if (e.status === 503) throw new Error(t('Receipt scanning is not set up on the server yet.'));
       if (e.status === 413) throw new Error(t('Photo too large. Try a smaller image.'));
       throw e;

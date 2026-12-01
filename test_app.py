@@ -33,6 +33,14 @@ def token() -> str:
     return signup().json()["token"]
 
 
+@pytest.fixture
+def listed(monkeypatch) -> str:
+    """A signed-in account that may use the AI features (list is case-insensitive)."""
+    email = new_email()
+    monkeypatch.setenv("AI_ALLOWED_EMAILS", f" other@example.com, {email.upper()} ")
+    return signup(email=email).json()["token"]
+
+
 # ── Auth ─────────────────────────────────────────────────────────────────────
 
 def test_signup_returns_token_and_stores_only_hashes():
@@ -201,18 +209,18 @@ RECEIPT = {"image_base64": "aGVsbG8=", "media_type": "image/jpeg",
            "categories": ["food", "transport"], "currency": "FCFA"}
 
 
-def test_receipt_is_503_without_api_key(token, monkeypatch):
+def test_receipt_is_503_without_api_key(listed, monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    assert client.post("/api/receipt", headers=auth(token), json=RECEIPT).status_code == 503
+    assert client.post("/api/receipt", headers=auth(listed), json=RECEIPT).status_code == 503
 
 
-def test_receipt_rejects_unknown_media_type(token, monkeypatch):
+def test_receipt_rejects_unknown_media_type(listed, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
     bad = {**RECEIPT, "media_type": "application/pdf"}
-    assert client.post("/api/receipt", headers=auth(token), json=bad).status_code == 422
+    assert client.post("/api/receipt", headers=auth(listed), json=bad).status_code == 422
 
 
-def test_receipt_success_with_mocked_claude(token, monkeypatch):
+def test_receipt_success_with_mocked_claude(listed, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
     sent = {}
     answer = '{"name": "Dovv", "amount": 18500, "date": "2026-11-29", "cat": "food", "type": "out", "note": ""}'
@@ -228,7 +236,7 @@ def test_receipt_success_with_mocked_claude(token, monkeypatch):
     fake = SimpleNamespace(beta=SimpleNamespace(messages=FakeMessages()))
     monkeypatch.setattr(srv.anthropic, "Anthropic", lambda: fake)
 
-    r = client.post("/api/receipt", headers=auth(token), json=RECEIPT)
+    r = client.post("/api/receipt", headers=auth(listed), json=RECEIPT)
     assert r.status_code == 200
     assert r.json()["amount"] == 18500 and r.json()["cat"] == "food"
 
@@ -240,12 +248,12 @@ def test_receipt_success_with_mocked_claude(token, monkeypatch):
     assert image["source"] == {"type": "base64", "media_type": "image/jpeg", "data": "aGVsbG8="}
 
 
-def test_receipt_refusal_is_422(token, monkeypatch):
+def test_receipt_refusal_is_422(listed, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
     refused = SimpleNamespace(stop_reason="refusal", content=[])
     fake = SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(create=lambda **_: refused)))
     monkeypatch.setattr(srv.anthropic, "Anthropic", lambda: fake)
-    assert client.post("/api/receipt", headers=auth(token), json=RECEIPT).status_code == 422
+    assert client.post("/api/receipt", headers=auth(listed), json=RECEIPT).status_code == 422
 
 
 # ── ChipsMe ──────────────────────────────────────────────────────────────────
@@ -335,3 +343,37 @@ def test_money_pref_allowed(token):
     value = {"venture_name": "X", "daily_limit": 3000}
     assert client.put("/api/prefs/money", headers=auth(token), json=value).status_code == 200
     assert client.get("/api/prefs", headers=auth(token)).json()["money"] == value
+
+
+# ── AI access ────────────────────────────────────────────────────────────────
+
+def test_ai_status_for_unlisted_account(token, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    for value in (None, "", "someone@example.com"):
+        if value is None:
+            monkeypatch.delenv("AI_ALLOWED_EMAILS", raising=False)
+        else:
+            monkeypatch.setenv("AI_ALLOWED_EMAILS", value)
+        assert client.get("/api/ai/status", headers=auth(token)).json() == {
+            "allowed": False, "commands": False, "voice": False}
+
+
+def test_ai_status_for_listed_account(listed, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    assert client.get("/api/ai/status", headers=auth(listed)).json() == {
+        "allowed": True, "commands": False, "voice": False}
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    assert client.get("/api/ai/status", headers=auth(listed)).json() == {
+        "allowed": True, "commands": True, "voice": True}
+
+
+def test_receipt_needs_a_listed_account(token, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    assert client.post("/api/receipt", headers=auth(token), json=RECEIPT).status_code == 403
+
+
+def test_ai_status_needs_sign_in():
+    assert client.get("/api/ai/status").status_code == 401

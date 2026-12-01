@@ -470,6 +470,43 @@ chips_routes("/api/contacts", "contacts", "contact_id", ContactIn, deletable=Tru
 chips_routes("/api/ledger", "ledger_entries", "offline_id", EntryIn, deletable=True)
 
 
+# ── AI access ────────────────────────────────────────────────────────────────
+# Anyone can create an account, but the AI keys are paid by the owner.
+
+def is_listed(user: dict) -> bool:
+    listed = os.environ.get("AI_ALLOWED_EMAILS", "").split(",")
+    return user["email"] in {e.strip().lower() for e in listed if e.strip()}
+
+
+def listed_user(user: User) -> dict:
+    if not is_listed(user):
+        raise HTTPException(403, "AI features are not enabled for this account")
+    return user
+
+
+AiUser = Annotated[dict, Depends(listed_user)]
+
+
+@app.get("/api/ai/status")
+def ai_status(user: User):
+    ok = is_listed(user)
+    return {"allowed": ok,
+            "commands": ok and bool(os.environ.get("ANTHROPIC_API_KEY")),
+            "voice": ok and bool(os.environ.get("GROQ_API_KEY"))}
+
+
+def ask_claude(call, body, what: str):
+    """Run one Claude request and turn its failures into HTTP errors."""
+    try:
+        return call(body)
+    except anthropic.RateLimitError:
+        raise HTTPException(429, f"{what} is busy, try again shortly") from None
+    except anthropic.APIStatusError as e:
+        raise HTTPException(502, f"{what} error ({e.status_code})") from None
+    except anthropic.APIConnectionError:
+        raise HTTPException(502, f"Could not reach the {what.lower()}") from None
+
+
 # ── Receipt scanner ──────────────────────────────────────────────────────────
 
 class ReceiptIn(BaseModel):
@@ -530,17 +567,10 @@ def extract_receipt(body: ReceiptIn) -> dict:
 
 
 @app.post("/api/receipt")
-def receipt(body: ReceiptIn, user: User):
+def receipt(body: ReceiptIn, user: AiUser):
     if not os.environ.get("ANTHROPIC_API_KEY"):
         raise HTTPException(503, "Receipt scanning is not configured")
-    try:
-        return extract_receipt(body)
-    except anthropic.RateLimitError:
-        raise HTTPException(429, "Receipt scanner is busy, try again shortly") from None
-    except anthropic.APIStatusError as e:
-        raise HTTPException(502, f"Receipt scanner error ({e.status_code})") from None
-    except anthropic.APIConnectionError:
-        raise HTTPException(502, "Could not reach the receipt scanner") from None
+    return ask_claude(extract_receipt, body, "Receipt scanner")
 
 
 # ── Local dev only ───────────────────────────────────────────────────────────
