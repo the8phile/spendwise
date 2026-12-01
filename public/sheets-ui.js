@@ -1,7 +1,7 @@
 /* Google Sheets: setup screen and automatic sending. Settings live on the server
  * only, so nothing here is written to browser storage. */
 var sheets = sheetsFresh('');
-function sheetsFresh(account) { return { account: account, data: null, message: '', busy: false, at: 0, timer: null }; }
+function sheetsFresh(account) { return { account: account, data: null, message: '', busy: false, timer: null }; }
 function sheetsMine() {
   if (sheets.account !== prefsAccount()) { clearTimeout(sheets.timer); sheets = sheetsFresh(prefsAccount()); }
   return sheets;
@@ -14,9 +14,7 @@ function sheetsProblem(e) {
   if (e.message === 'busy') return t('The sheet is busy. Try again shortly.');
   if (e.status === 422) return t('Use the web app address that starts with https://script.google.com and ends with /exec.');
   var msg = String(e.message), m;   // a short message from the server or the script
-  if ((m = /^Missing tab: (.+)$/.exec(msg))) return t('Missing tab: {tab}', { tab: m[1] });
-  if ((m = /^Unexpected header in (.+), row (\d+), column (\d+)$/.exec(msg))) return t('Unexpected header in {tab}, row {row}, column {column}', { tab: m[1], row: m[2], column: m[3] });
-  if ((m = /^Row (\d+) in (.+) is not empty$/.exec(msg))) return t('Row {row} in {tab} is not empty. Nothing was overwritten. Clear that row.', { row: m[1], tab: m[2] });
+  if ((m = /^Tab (.+) already exists and was not created by SpendWise$/.exec(msg))) return t('Tab {tab} already exists and was not created by SpendWise. Rename your tab.', { tab: m[1] });
   if ((m = /^The sheet script answered (\d+)$/.exec(msg))) return t('The sheet script answered {status}', { status: m[1] });
   return t(msg);
 }
@@ -33,7 +31,7 @@ async function sheetsLoad() {
 }
 function sheetsStatusHtml(d) {
   var when = d.last_sent_at ? new Date(d.last_sent_at).toLocaleString(appLocale()) : t('Never');
-  return '<div class="set-list">' + mnLine(t('Last sent'), escHtml(when)) + mnLine(t('Records waiting'), Number(d.waiting) || 0) + '</div>'
+  return '<div class="set-list">' + mnLine(t('Last sent'), escHtml(when)) + mnLine(t('Sheet'), d.changed ? t('Changes waiting') : t('Up to date')) + '</div>'
     + (d.last_error ? '<div class="card" style="margin-bottom:12px;color:var(--red)">' + escHtml(sheetsProblem({ status: 502, message: d.last_error })) + '</div>' : '');
 }
 function sheetsDraw() {
@@ -43,7 +41,8 @@ function sheetsDraw() {
   if (!cloudSignedIn()) { box.innerHTML = head + '<div class="card">' + t('Log in with an account to use sheet sync.') + '</div>'; translateDom(box); return; }
   if (!s.data) { box.innerHTML = head + (message || '<div class="card">' + t('Checking…') + '</div>'); translateDom(box); return; }
   var d = s.data, off = s.busy ? ' disabled' : '';
-  box.innerHTML = head + message
+  var paused = d.url && !d.enabled ? '<div class="card cm-form" style="margin-bottom:12px"><div>' + t('Sync is off. Your sheet is not updated.') + '</div><button class="btn-primary" style="width:100%"' + off + ' onclick="sheetsTurnOn()">' + t('Turn sync on') + '</button></div>' : '';
+  box.innerHTML = head + message + paused
     + '<div class="card cm-form" style="margin-bottom:12px"><b>' + t('Set up') + '</b><ol style="margin:0;padding-left:18px">'
     + [t('Make a copy of your sheet and test there first.'), t('Copy the script below.'),
        t('In the sheet, open Extensions, then Apps Script. Paste the script and save.'),
@@ -54,22 +53,21 @@ function sheetsDraw() {
     + '<textarea class="f-input" id="sheets-script" rows="6" readonly style="display:none" translate="no"></textarea>'
     + '<div class="nr-desc">' + t('Keep the address and the script private.') + '</div></div>'
     + '<div class="card cm-form" style="margin-bottom:12px"><label class="f-label" for="sheets-url">' + t('Web app address') + '</label><input class="f-input" id="sheets-url" type="url" autocomplete="off" maxlength="300" placeholder="https://script.google.com/macros/s/…/exec">'
-    + '<label class="f-label" for="sheets-since">' + t('Send records dated from') + '</label><input class="f-input" id="sheets-since" type="date">'
     + '<label class="set-row">' + t('Sync on') + '<span class="switch"><input type="checkbox" id="sheets-on"><span></span></span></label>'
     + '<div class="ag-error"></div><button class="btn-primary" style="width:100%"' + off + ' onclick="sheetsSave()">' + t('Save changes') + '</button>'
     + '<button class="btn-ghost"' + off + ' onclick="sheetsTest()">' + t('Test connection') + '</button>'
-    + '<button class="btn-ghost"' + off + ' onclick="sheetsSend()">' + t('Send now') + '</button></div>'
+    + '<button class="btn-ghost"' + off + ' onclick="sheetsSend()">' + t('Send now') + '</button>'
+    + '<button class="btn-ghost" style="color:var(--red)"' + off + ' onclick="sheetsClear()">' + t('Clear sheet') + '</button></div>'
     + sheetsStatusHtml(d)
-    + '<div class="nr-desc">' + t('Only ChipsMe sales and payments are sent. Editing or deleting in the app does not change the sheet.') + '</div>';
-  var form = s.form || { url: d.url, since: d.since || today(), enabled: d.enabled };
+    + '<div class="nr-desc">' + t('The website rewrites the tabs that start with SW. Do not type in them.') + '</div>';
+  var form = s.form || { url: d.url, enabled: d.enabled };
   document.getElementById('sheets-url').value = form.url;
-  document.getElementById('sheets-since').value = form.since;
   document.getElementById('sheets-on').checked = form.enabled;
   translateDom(box);
 }
 CM_PAGES.sheets = function () { var s = sheetsMine(); s.message = ''; s.form = null; sheetsDraw(); if (cloudSignedIn()) sheetsLoad(); };
 function sheetsForm() {
-  return { url: cmVal('sheets-url'), since: cmVal('sheets-since') || today(), enabled: document.getElementById('sheets-on').checked };
+  return { url: cmVal('sheets-url'), enabled: document.getElementById('sheets-on').checked };
 }
 /* Runs one button's work; what the owner typed survives the redraw. */
 async function sheetsDo(work) {
@@ -91,18 +89,40 @@ function sheetsSave() {
 function sheetsTest() {
   return sheetsDo(async function (s) {
     if (s.form.url !== s.data.url) { s.message = t('Save the address first.'); return; }
-    if (await sheetsCall('POST', '/sheets/test')) s.message = t('Connected. Your tabs were found.');
+    if (await sheetsCall('POST', '/sheets/test')) s.message = t('Connected. The website can write its tabs.');
   });
 }
+/* Runs a request, then shows the server's state again, whether or not it worked. */
+async function sheetsThen(work) {
+  try { await work(); }
+  finally { var data = await sheetsCall('GET', '/sheets'); if (data) sheetsMine().data = data; }
+}
 function sheetsSend() {
-  return sheetsDo(async function (s) {
-    try {
-      var out = await sheetsCall('POST', '/sheets/send');
-      if (out) s.message = t('{n} records sent.', { n: out.sent });
-    } finally {
-      var data = await sheetsCall('GET', '/sheets');
-      if (data) s.data = data;
-    }
+  return sheetsDo(function (s) {
+    return sheetsThen(async function () {
+      var out = await sheetsCall('POST', '/sheets/send', { force: true });
+      if (out) s.message = out.empty ? t('Nothing to send yet.') : t('Sheet updated.');
+    });
+  });
+}
+function sheetsClear() {
+  if (!confirm(t('Empty the SW tabs in your sheet? Sync will be switched off. Nothing in the app is deleted.'))) return;
+  return sheetsDo(function (s) {
+    return sheetsThen(async function () {
+      s.form = null;   // the switch must show what the server now says
+      if (await sheetsCall('POST', '/sheets/clear')) s.message = t('Sheet cleared. Sync is off.');
+    });
+  });
+}
+function sheetsTurnOn() {
+  return sheetsDo(function (s) {
+    return sheetsThen(async function () {
+      s.form = null;
+      var data = await sheetsCall('PUT', '/sheets', { url: s.data.url, enabled: true });
+      if (!data) return;
+      var out = await sheetsCall('POST', '/sheets/send', { force: true });
+      if (out) s.message = out.empty ? t('Sync is on. Nothing to send yet.') : t('Sync is on. Sheet updated.');
+    });
   });
 }
 function sheetsCopy() {
@@ -121,20 +141,18 @@ function sheetsCopy() {
       .then(function () { toast(t('Script copied')); }, show);
   } catch (e) { show(); }
 }
-/* After records reach the server: send them on, at most once every 15 seconds. */
+/* After a sync: send 15 seconds after the last one. */
 function sheetsAuto() {
   var s = sheetsMine();
-  if (s.timer || !cloudSignedIn() || !navigator.onLine) return;
+  if (!cloudSignedIn() || !navigator.onLine) return;
+  clearTimeout(s.timer);
   s.timer = setTimeout(async function () {
     s.timer = null;
     if (s !== sheetsMine() || !cloudSignedIn()) return;
-    s.at = Date.now();
     try {
       // "Off" is asked again each time: it may have been switched on from another device.
       if (!s.data || !s.data.enabled) { var data = await sheetsCall('GET', '/sheets'); if (!data) return; s.data = data; }
-      if (!s.data.enabled) return;
-      var out = await sheetsCall('POST', '/sheets/send');
-      if (out && out.sent && out.waiting) sheetsAuto();
+      if (s.data.enabled) await sheetsCall('POST', '/sheets/send', {});
     } catch (e) { if (e.status === 409) s.data = null; }   // switched off elsewhere; the screen shows errors
-  }, Math.max(0, 15000 - (Date.now() - s.at)));
+  }, 15000);
 }
