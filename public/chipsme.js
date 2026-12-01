@@ -140,6 +140,11 @@ var CM = (function () {
     if (!products.some(function (p) { return r.product(p.product_key); })) return [];
     return products.filter(function (p) { return !r.product(p.product_key) && stock(entries, p.product_key) === 0; });
   }
+  /* Packets a new count shows to be gone; only for a product counted before. */
+  function missingPackets(entries, key, counted) {
+    if (!ready([], entries).product(key)) return 0;
+    return Math.max(round(stock(entries, key) - counted), 0);
+  }
   function missingKeys(file) {
     if (!file || !Array.isArray(file.contacts) || !Array.isArray(file.sales) || !Array.isArray(file.debts)) return [];
     var known = new Set(file.contacts.map(function (c) { return c && c.key; }));
@@ -191,5 +196,6 @@ var CM = (function () {
            balances: balances, totalOwed: totalOwed, cash: cash, profit: profit, stockValue: stockValue,
            capital: capital, contactStats: contactStats, lowStock: lowStock, buildImport: buildImport,
            editedSale: editedSale, ready: ready, missingKeys: missingKeys,
-           typedMoney: typedMoney, canBeNone: canBeNone };
+           typedMoney: typedMoney, canBeNone: canBeNone,
+           missingPackets: missingPackets };
 })();

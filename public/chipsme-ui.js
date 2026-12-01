@@ -310,7 +310,12 @@ function cmStockAction(type, key) {
   if (raw === null) return;
   var q = CM.parseQty(raw);
   if (!(q >= 0) || (q === 0 && type !== 'opening_stock')) { toast(t('Enter the number of packets.'), '⚠️'); return; }
-  if (type === 'opening_stock') {
+  var gone = type === 'opening_stock' ? CM.missingPackets(cmStore.rows('entries'), key, q) : 0;
+  if (gone) {
+    // A count below the app's figure means packets are gone: record them, never hide them.
+    if (!confirm(t('{n} packets are missing. Record them as a loss?', { n: cmQty(gone) }))) return;
+    type = 'loss'; q = gone;
+  } else if (type === 'opening_stock') {
     // "Set count" means what is on the shelf now. Check before removing anything.
     var rest = CM.stock(cmStore.rows('entries').filter(function (e) { return e.entry_type !== 'opening_stock'; }), key);
     if (q - rest < 0) { toast(t('Record a loss for missing packets instead.'), '⚠️'); return; }

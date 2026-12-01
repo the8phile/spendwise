@@ -165,3 +165,11 @@ test('products never counted and never moved can be set to none in one step', ()
   assert.deepEqual(plain(CM.canBeNone(products, counted).map((p) => p.product_key)), ['max']);
   assert.deepEqual(plain(CM.canBeNone(products, some)), []);   // nothing counted yet
 });
+test('a lower count of a counted product shows how many packets are missing', () => {
+  const counted = [e('opening_stock', { product_key: 'mini', quantity: 31 })];
+  assert.equal(CM.missingPackets(counted, 'mini', 25), 6);
+  assert.equal(CM.missingPackets(counted, 'mini', 31), 0);
+  assert.equal(CM.missingPackets(counted, 'mini', 40), 0);
+  assert.equal(CM.missingPackets([...counted, e('sale', { product_key: 'mini', quantity: 5.6, contact_id: 'a' })], 'mini', 25), 0.4);
+  assert.equal(CM.missingPackets([e('restock', { product_key: 'mini', quantity: 31 })], 'mini', 25), 0);   // never counted
+});
