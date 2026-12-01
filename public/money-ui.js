@@ -199,12 +199,13 @@ CM_PAGES['money-settings'] = function () {
   document.getElementById('mn-limit').value = s.daily_limit;
 };
 
-// ── Dashboard card and alerts ──
+// ── Dashboard cards and alerts ──
 function mnDashboard() {
-  var box = document.getElementById('mn-home');
-  if (!box) return;
-  box.innerHTML = mnCardHtml(mnTotals(), true) + mnTodayCard();
-  translateDom(box);
+  var today = document.getElementById('mn-home'), worth = document.getElementById('mn-card');
+  if (!today || !worth) return;
+  today.innerHTML = mnTodayCard();
+  worth.innerHTML = mnCardHtml(mnTotals(), true);
+  translateDom(today); translateDom(worth);
 }
 /* Used by analyzeSpending(): the daily limit appears on the Notifications page. */
 function mnAlerts() {

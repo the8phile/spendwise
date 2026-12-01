@@ -1344,6 +1344,7 @@ button,input,select,textarea{font-family:'Plus Jakarta Sans',sans-serif;transiti
 .notif-row + .notif-row{border-top:1px solid var(--border)}
 .notif-row .nr-title{font-weight:700;font-size:13.5px}
 .notif-row .nr-desc{font-size:12px;color:var(--text2);margin-top:2px}
+#mn-card .nw-card{margin:14px auto 0}
 .quick-row{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px}
 .quick-btn{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 6px;border:none;border-radius:var(--r2);background:var(--bg2);box-shadow:var(--shadow);color:var(--text1);font:inherit;font-size:11.5px;font-weight:600;cursor:pointer}
 .quick-btn i{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18px;background:var(--bg3)}
@@ -1367,12 +1368,11 @@ button,input,select,textarea{font-family:'Plus Jakarta Sans',sans-serif;transiti
   [data-theme] .mob-tab.active{color:var(--text1)}
   [data-theme] .mob-tab.active::before{background:var(--bg3)}
   [data-theme] .mobile-fab{background:var(--accent);color:var(--accent-ink);border:4px solid var(--bg);box-shadow:0 6px 18px rgba(255,221,51,.45)}
-  [data-theme] .summary-strip{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;margin:0 -12px 18px;padding:2px 12px 6px;scroll-padding:0 12px;scrollbar-width:none}
-  [data-theme] .summary-strip::-webkit-scrollbar{display:none}
-  [data-theme] .summary-strip .s-card{flex:0 0 78%;scroll-snap-align:start}
-  /* Business screens show every figure at once: a sideways strip hid some of them. */
+  /* Every figure shows at once, two in each row, and long amounts shrink to fit. */
+  [data-theme] .summary-strip .s-card{min-width:0}
+  [data-theme] .summary-strip .s-value{font-size:clamp(14px,4.4vw,19px)}
+  /* Business screens: as many figures in a row as fit. */
   [data-theme] .form-narrow .summary-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(136px,1fr));overflow:visible;margin:0 0 18px;padding:0;gap:8px}
-  [data-theme] .form-narrow .summary-strip .s-value{font-size:clamp(14px,4.4vw,19px)}
   .quick-row{gap:8px}
 }
 #offline-bar.syncing,#offline-bar.synced{color:#fff !important}
@@ -2212,19 +2212,16 @@ function cloudRefreshViews() {
           <div class="s-icon" style="background:var(--card-budget-icon-bg)"><i class="ti ti-building-bank" aria-hidden="true"></i></div>
         </div>
       </div>
-      <div class="quick-row">
-        <button class="quick-btn primary" onclick="quickAddType('out')"><i class="ti ti-minus" aria-hidden="true"></i>Add expense</button>
-        <button class="quick-btn" onclick="quickAddType('in')"><i class="ti ti-plus" aria-hidden="true"></i>Add income</button>
-        <button class="quick-btn" onclick="nav('add',null);openReceiptScanner()"><i class="ti ti-scan" aria-hidden="true"></i>Scan receipt</button>
-        <button class="quick-btn" onclick="nav('add',null);openMomoParser()"><i class="ti ti-device-mobile-message" aria-hidden="true"></i>MoMo SMS</button>
-      </div>
-      <div class="set-list"><button class="set-row" onclick="nav('command',null)"><span class="set-ico ico-purple"><i class="ti ti-microphone" aria-hidden="true"></i></span>Command<i class="ti ti-chevron-right" aria-hidden="true"></i></button></div>
       <div id="mn-home"></div>
+      <div class="set-list"><button class="set-row" onclick="nav('command',null)"><span class="set-ico ico-purple"><i class="ti ti-microphone" aria-hidden="true"></i></span>Command<i class="ti ti-chevron-right" aria-hidden="true"></i></button></div>
       <div class="set-list"><button class="set-row" onclick="nav('chips',null)"><span class="set-ico ico-yellow"><i class="ti ti-package" aria-hidden="true"></i></span>ChipsMe<i class="ti ti-chevron-right" aria-hidden="true"></i></button></div>
       <div class="g21">
-        <div class="card">
-          <div class="card-head"><div><div class="card-title">Weekly Spending</div><div class="card-sub">Last 7 days</div></div><span class="chip chip-muted">This Week</span></div>
-          <div class="chart-wrap" style="height:170px"><canvas id="weekChart"></canvas></div>
+        <div>
+          <div class="card">
+            <div class="card-head"><div><div class="card-title">Weekly Spending</div><div class="card-sub">Last 7 days</div></div><span class="chip chip-muted">This Week</span></div>
+            <div class="chart-wrap" style="height:170px"><canvas id="weekChart"></canvas></div>
+          </div>
+          <div id="mn-card"></div>
         </div>
         <div class="card">
           <div class="card-head"><div><div class="card-title">Budget Overview</div><div class="card-sub">Monthly usage</div></div><span class="chip chip-green" id="d-bud-chip">● On track</span></div>
@@ -3891,14 +3888,6 @@ function applyExpFilters() {
     }
     return true;
   }));
-}
-
-function quickAddType(type) {
-  nav('add', null);
-  var sel = document.getElementById('f-type');
-  sel.value = type;
-  sel.dispatchEvent(new Event('change'));
-  document.getElementById('f-amount').focus();
 }
 
 // ═══════════════════════════════════════
