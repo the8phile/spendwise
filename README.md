@@ -9,9 +9,12 @@ detector, a saving planner and a receipt scanner.
 public/index.html         the whole app (HTML, CSS, JS)
 public/i18n.js            English / French translations
 public/service-worker.js  offline cache (never caches /api)
-app.py                    FastAPI backend: accounts, sync, receipt scanner
+public/chipsme*.js        ChipsMe calculations, local store and screens
+public/money*.js          money overview calculations and screens
+public/commands*.js       typed and spoken commands: rows, screen, voice
+app.py                    FastAPI backend: accounts, sync, receipt scanner, AI routes
 test_app.py               backend tests
-test_*.mjs                translation, load-order and prefs-sync tests
+test_*.mjs                frontend tests
 tools/i18n_extract.py     lists strings missing a French translation
 vercel.json               Vercel settings (FastAPI preset, headers)
 ```
@@ -36,6 +39,8 @@ vercel.json               Vercel settings (FastAPI preset, headers)
 - Money overview: net worth across ChipsMe, a second business, savings and
   personal money, startup-capital recovery, and a daily spending limit. Names,
   the capital target and the limit are typed in the app (Money settings).
+- Commands: type or say one sentence in English or French; Claude proposes the
+  records, you check them, then save. Only listed accounts can use it.
 
 ### Importing the ChipsMe spreadsheet
 
@@ -53,7 +58,12 @@ Then in the app: ChipsMe, Import, choose the file, check the names, confirm.
 | Name | Needed for |
 |------|-----------|
 | `DATABASE_URL` | Added automatically when Neon is connected to the project |
-| `ANTHROPIC_API_KEY` | Receipt scanner (optional; without it the scanner says it isn't set up) |
+| `ANTHROPIC_API_KEY` | Commands and receipt scanner (optional; without it they say they aren't set up) |
+| `AI_ALLOWED_EMAILS` | Comma-separated account emails allowed to use AI features; empty means nobody |
+| `GROQ_API_KEY` | Voice transcription (optional; without it the browser's speech recognition is used) |
+
+Select both Production and Preview for them, then redeploy. Set a monthly spend
+limit in the Anthropic console.
 
 ## Local development
 
@@ -76,6 +86,7 @@ node --test test_prefsync.mjs
 node --test test_chipsme.mjs
 node --test test_chipsme_store.mjs
 node --test test_money.mjs
+node --test test_commands.mjs
 python tools/i18n_extract.py
 ```
 
