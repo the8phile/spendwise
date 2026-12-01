@@ -29,6 +29,13 @@ Reached from Money settings.
   percent, typed by the owner (above 0, at most 100). Cashback works with or without notifications.
 - A line warns that amounts show on the locked screen unless the phone hides previews.
 
+## Who can use them
+
+Only the accounts listed in `AI_ALLOWED_EMAILS` can register a device or turn cashback on, and the
+jobs run only for them. Anyone can create an account, so this keeps strangers out of the jobs.
+Changing the password removes every registered device; a device registers again when its screen is
+opened.
+
 ## Morning job
 
 For each account with cashback on:

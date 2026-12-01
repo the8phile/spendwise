@@ -150,6 +150,28 @@ var CM = (function () {
     if (!ready([], entries).cash) return 0;
     return Math.max(round(cash(entries) - counted), 0);
   }
+  var COUNT_NOTE = 'Stock count';   // marks a loss that a count recorded
+  /* Packets a higher count finds again, taken back from those losses, newest first.
+   * rows are the changed losses; quantity 0 means the loss goes. */
+  function foundPackets(entries, key, counted) {
+    var more = ready([], entries).product(key) ? Math.max(round(counted - stock(entries, key)), 0) : 0;
+    var left = more, rows = [];
+    ours(entries).filter(function (e) { return e.entry_type === 'loss' && e.product_key === key && e.note === COUNT_NOTE; })
+      .sort(function (a, b) { return String(b.offline_id).localeCompare(String(a.offline_id)); })
+      .forEach(function (e) {
+        var back = Math.min(e.quantity, left);
+        if (!(back > 0)) return;
+        var quantity = round(e.quantity - back);
+        left = round(left - back);
+        rows.push(Object.assign({}, e, { quantity: quantity, amount: round(e.amount * quantity / e.quantity), rev: (e.rev || 0) + 1 }));
+      });
+    return { packets: round(more - left), rows: rows };
+  }
+  /* Of the money a higher cash count finds, how much pays back the owner's shortage. */
+  function cashFound(entries, counted, owner) {
+    if (!ready([], entries).cash) return 0;
+    return Math.max(Math.min(round(counted - cash(entries)), balances(entries)[owner] || 0), 0);
+  }
   function missingKeys(file) {
     if (!file || !Array.isArray(file.contacts) || !Array.isArray(file.sales) || !Array.isArray(file.debts)) return [];
     var known = new Set(file.contacts.map(function (c) { return c && c.key; }));
@@ -202,5 +224,6 @@ var CM = (function () {
            capital: capital, contactStats: contactStats, lowStock: lowStock, buildImport: buildImport,
            editedSale: editedSale, ready: ready, missingKeys: missingKeys,
            typedMoney: typedMoney, canBeNone: canBeNone,
-           missingPackets: missingPackets, missingCash: missingCash };
+           missingPackets: missingPackets, missingCash: missingCash,
+           foundPackets: foundPackets, cashFound: cashFound, COUNT_NOTE: COUNT_NOTE };
 })();

@@ -187,3 +187,25 @@ test('missing cash becomes money owed: capital and profit stay the same', () => 
   const back = [...short, e('payment', { amount: 4000, contact_id: 'me' })];
   assert.deepEqual([CM.cash(back), CM.totalOwed(back)], [64000, 6000]);
 });
+test('packets found again are taken back from the losses that counts recorded, newest first', () => {
+  const base = [e('opening_stock', { product_key: 'mini', quantity: 40 }),
+    e('loss', { offline_id: 'e-1', product_key: 'mini', quantity: 5, amount: 10000, note: 'Stock count' }),
+    e('loss', { offline_id: 'e-2', product_key: 'mini', quantity: 3, amount: 6000, note: 'Stock count', rev: 2 }),
+    e('loss', { offline_id: 'e-3', product_key: 'mini', quantity: 4, amount: 8000 })];   // entered by hand
+  const some = CM.foundPackets(base, 'mini', 32);   // app says 28
+  assert.equal(some.packets, 4);
+  assert.deepEqual(plain(some.rows.map((r) => [r.offline_id, r.quantity, r.amount, r.rev])), [['e-2', 0, 0, 3], ['e-1', 4, 8000, 1]]);
+  const all = CM.foundPackets(base, 'mini', 100);
+  assert.equal(all.packets, 8);
+  for (const n of [28, 10]) assert.equal(CM.foundPackets(base, 'mini', n).packets, 0);
+  assert.equal(CM.foundPackets(base.slice(1), 'mini', 100).packets, 0);   // never counted
+});
+test('money found again first repays the recorded shortage', () => {
+  const short = [e('opening_cash', { amount: 50000 }), e('cash_short', { amount: 10000, contact_id: 'me' })];
+  assert.equal(CM.cashFound(short, 50000, 'me'), 10000);
+  assert.equal(CM.cashFound(short, 44000, 'me'), 4000);
+  assert.equal(CM.cashFound(short, 90000, 'me'), 10000);
+  assert.equal(CM.cashFound(short, 30000, 'me'), 0);
+  assert.equal(CM.cashFound([...short, e('payment', { amount: 10000, contact_id: 'me' })], 90000, 'me'), 0);
+  assert.equal(CM.cashFound([e('cash_short', { amount: 10, contact_id: 'me' })], 90, 'me'), 0);   // cash never set
+});

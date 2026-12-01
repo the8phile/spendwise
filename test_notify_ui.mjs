@@ -42,3 +42,17 @@ test('forgetting unsubscribes even when the server cannot be told', async () => 
   await assert.rejects(s.ctx.pushForget());
   assert.deepEqual(s.calls, ['POST /push/unsubscribe', 'unsubscribe']);
 });
+test('a subscription the browser holds is registered again before the screen says on', async () => {
+  for (const serverDown of [false, true]) {
+    const s = setup({ subscribed: true });
+    s.ctx.api = async (method, path) => {
+      s.calls.push(method + ' ' + path);
+      if (method === 'GET') return { allowed: true, cashback: {} };
+      if (serverDown) throw new Error('down');
+      return {};
+    };
+    await s.ctx.pushLoad();
+    assert.deepEqual(s.calls, ['GET /push', 'POST /push/subscribe']);
+    assert.equal(s.ctx.push.device, !serverDown);
+  }
+});

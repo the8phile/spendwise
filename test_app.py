@@ -826,6 +826,7 @@ def pushed(monkeypatch):
 
     monkeypatch.setattr(srv.notify, "send", fake)
     monkeypatch.setenv("CRON_SECRET", "cron-test-secret")
+    monkeypatch.setattr(srv, "is_listed", lambda user: not user["email"].startswith("stranger"))
     with srv.engine.begin() as conn:   # other tests' accounts must not take part
         for table in ("push_devices", "push_sent"):
             conn.execute(text(f"DELETE FROM {table}"))
@@ -950,3 +951,26 @@ def test_one_failing_account_does_not_stop_the_others(pushed, monkeypatch):
     monkeypatch.setattr(srv.notify, "send", flaky)
     answer = cron("evening").json()
     assert (answer["done"], answer["failed"]) == (1, 1)
+
+
+def test_push_is_only_for_listed_accounts(pushed):
+    stranger = signup(email="stranger-" + new_email()).json()["token"]
+    h = auth(stranger)
+    assert client.get("/api/push", headers=h).json()["allowed"] is False
+    assert subscribe(stranger).status_code == 403 and cashback_on(stranger).status_code == 403
+    assert client.post("/api/push/test", headers=h).status_code == 403
+    uid = client.post("/api/push/unsubscribe", headers=h, json={"endpoint": APPLE + "x"})
+    assert uid.status_code == 200
+    with srv.engine.begin() as conn:   # left over from when the account was listed
+        conn.execute(text("INSERT INTO push_devices VALUES (:e, (SELECT id FROM users WHERE email LIKE 'stranger-%' "
+                          "LIMIT 1), 'p', 'a', 'en', 't')"), {"e": APPLE + "left"})
+    assert cron("evening").json()["accounts"] == 0 and pushed.sent == []
+
+
+def test_changing_the_password_drops_every_device(token, pushed):
+    subscribe(token)
+    changed = client.post("/api/auth/password", headers=auth(token),
+                          json={"current_password": "secret1", "new_password": "secret22"})
+    assert changed.status_code == 204
+    assert client.get("/api/push", headers=auth(token)).json()["devices"] == 0
+

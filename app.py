@@ -270,6 +270,8 @@ def change_password(body: PasswordChangeIn, user: User):
             text("DELETE FROM sessions WHERE user_id = :u AND token_hash <> :h"),
             {"u": user["id"], "h": user["token_hash"]},
         )
+        # A signed-out phone must also stop receiving figures; this one registers again when opened.
+        conn.execute(text("DELETE FROM push_devices WHERE user_id = :u"), {"u": user["id"]})
     return Response(status_code=204)
 
 
@@ -929,6 +931,16 @@ def sheets_clear(user: User):
 MAX_DEVICES = 5
 
 
+def push_user(user: User) -> dict:
+    """Anyone can create an account; the daily jobs run only for the listed ones."""
+    if not is_listed(user):
+        raise HTTPException(403, "Notifications are not enabled for this account")
+    return user
+
+
+PushUser = Annotated[dict, Depends(push_user)]
+
+
 def local_day() -> str:
     return (datetime.now(timezone.utc) + timedelta(hours=1)).date().isoformat()   # Cameroon, UTC+1
 
@@ -1009,12 +1021,12 @@ def push_to(user_id: str, message) -> int:
 def push_get(user: User):
     key = push_keys()["public"]
     with engine.connect() as conn:
-        return {"public_key": key, "devices": device_count(conn, user["id"]),
+        return {"public_key": key, "allowed": is_listed(user), "devices": device_count(conn, user["id"]),
                 "cashback": load_cashback(conn, user["id"])}
 
 
 @app.post("/api/push/subscribe")
-def push_subscribe(body: DeviceIn, user: User):
+def push_subscribe(body: DeviceIn, user: PushUser):
     with engine.begin() as conn:
         conn.execute(text(
             "INSERT INTO push_devices (endpoint, user_id, p256dh, auth, lang, updated_at) "
@@ -1037,7 +1049,7 @@ def push_unsubscribe(body: EndpointIn, user: User):
 
 
 @app.post("/api/push/test")
-def push_test(user: User):
+def push_test(user: PushUser):
     with engine.connect() as conn:
         if not device_count(conn, user["id"]):
             raise HTTPException(409, "Turn on notifications first")
@@ -1045,7 +1057,7 @@ def push_test(user: User):
 
 
 @app.put("/api/push/cashback")
-def push_cashback(body: CashbackIn, user: User):
+def push_cashback(body: CashbackIn, user: PushUser):
     with engine.begin() as conn:
         conn.execute(text(
             "INSERT INTO prefs (user_id, key, value, updated_at) VALUES (:u, 'cashback', :v, :t) "
@@ -1109,9 +1121,10 @@ def cron(job: Literal["morning", "evening"], authorization: Annotated[str | None
         raise HTTPException(401, "Not allowed")
     run = morning_job if job == "morning" else evening_job
     with engine.connect() as conn:
-        users = conn.execute(text(
-            "SELECT user_id FROM prefs WHERE key = 'cashback'" if job == "morning"
-            else "SELECT DISTINCT user_id FROM push_devices")).scalars().all()
+        wanted = ("SELECT user_id FROM prefs WHERE key = 'cashback'" if job == "morning"
+                  else "SELECT user_id FROM push_devices")
+        rows = conn.execute(text(f"SELECT id, email FROM users WHERE id IN ({wanted})")).mappings().all()
+    users = [r["id"] for r in rows if is_listed(r)]
     day, done, failed = local_day(), 0, 0
     for user_id in users:   # ponytail: one after another; queue them if there are ever many accounts
         try:

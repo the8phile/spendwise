@@ -25,8 +25,15 @@ function pushProblem(e) {
 }
 async function pushLoad() {
   var mine = pushMine();
-  try { var data = await api('GET', '/push'), sub = await pushSubscription(); mine.data = data; mine.device = !!sub; }
-  catch (e) { mine.message = pushProblem(e); }
+  try {
+    var data = await api('GET', '/push'), sub = await pushSubscription();
+    mine.data = data; mine.device = false;
+    // The browser may hold a subscription the server no longer has: register it again before saying "on".
+    if (sub && data.allowed) {
+      await api('POST', '/push/subscribe', Object.assign(sub.toJSON(), { lang: currentLang() }));
+      mine.device = true;
+    }
+  } catch (e) { mine.message = pushProblem(e); }
   pushDraw();
 }
 async function pushDo(work) {
@@ -72,6 +79,7 @@ function pushDraw() {
   var message = s.message ? '<div class="card" style="margin-bottom:12px" role="status">' + escHtml(s.message) + '</div>' : '';
   if (!cloudSignedIn()) { box.innerHTML = head + '<div class="card">' + t('Log in with an account to use notifications.') + '</div>'; translateDom(box); return; }
   if (!s.data) { box.innerHTML = head + (message || '<div class="card">' + t('Checking…') + '</div>'); translateDom(box); return; }
+  if (s.data.allowed === false) { box.innerHTML = head + '<div class="card">' + t('Notifications are not enabled for this account') + '</div>'; translateDom(box); return; }
   var off = s.busy ? ' disabled' : '', device;
   if (!pushSupported()) device = '<div>' + t('To get notifications on an iPhone, add SpendWise to your Home Screen (Share, then Add to Home Screen) and open it from there.') + '</div>';
   else if (s.device) device = '<button class="btn-primary" style="width:100%"' + off + ' onclick="pushSendTest()">' + t('Send test') + '</button><button class="btn-ghost"' + off + ' onclick="pushOff()">' + t('Turn off notifications') + '</button>';

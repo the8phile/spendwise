@@ -126,21 +126,35 @@ CM_PAGES.chips = function () {
     + cmRow('ti-wallet', t('Set cash on hand'), "cmMoney('opening_cash')")
     + cmRow('ti-file-import', t('Import'), "cmOpen('chips-import')") + '</div>';
 };
+/* A count is compared with the app's figures, so another device's records must be in. */
+async function cmFresh() {
+  if (!cloudSignedIn()) return true;
+  if (await cmStore.sync() && !cmStore.unsynced()) return true;
+  toast(t('Connect to the internet and let your changes sync before counting.'), '⚠️');
+  return false;
+}
 /* ponytail: native prompt for the one-number actions; a form if the owner asks. */
-function cmMoney(type) {
+async function cmMoney(type) {
   var raw = prompt(t('Amount in FCFA'));
   if (raw === null) return;
   var n = CM.parseMoney(raw);
   if (!(n >= 0) || (n === 0 && type !== 'opening_cash')) { toast(t('Enter a valid amount.'), '⚠️'); return; }
-  var gone = type === 'opening_cash' ? CM.missingCash(cmStore.rows('entries'), n) : 0;
+  var counting = type === 'opening_cash' && CM.ready([], cmStore.rows('entries')).cash;
+  if (counting && !(await cmFresh())) return;
+  var gone = counting ? CM.missingCash(cmStore.rows('entries'), n) : 0;
+  var back = counting ? CM.cashFound(cmStore.rows('entries'), n, CM_OWNER) : 0;
   if (gone) {
     // Less cash than the app expects: the owner owes it back, so it is never just erased.
-    if (!confirm(t('{n} is missing. Record it as money to repay?', { n: money(gone) }))) return;
+    if (!confirm(t('{n} is missing. Enter all sales and expenses first. Record it as money to repay?', { n: money(gone) }))) return;
     if (!cmData().contacts.some(function (c) { return c.contact_id === CM_OWNER; })) {
       cmStore.put('contacts', { contact_id: CM_OWNER, name: escHtml(t('Me (cash to repay)')), kind: 'customer', phone: '', quarter: '' });
     }
     type = 'cash_short'; n = gone;
   } else if (type === 'opening_cash') {
+    if (back) {   // found money repays the shortage before anything else is raised
+      if (!confirm(t('{n} of the missing money is back. Record it as repaid?', { n: money(back) }))) return;
+      cmSaveEntry({ entry_type: 'payment', amount: back, contact_id: CM_OWNER });
+    }
     // "Set cash on hand" means the total now; store the difference from the other records.
     var others = CM.cash(cmStore.rows('entries').filter(function (e) { return e.entry_type !== 'opening_cash'; }));
     if (n - others < 0) { toast(t('Record an expense for missing cash instead.'), '⚠️'); return; }
@@ -315,24 +329,33 @@ function cmSetProduct(key, field, raw) {
   var p = Object.assign({}, cmProduct(key)); p[field] = n;
   cmStore.put('products', p); cmChanged(); cmRefresh(); toast(t('Saved'));
 }
-function cmStockAction(type, key) {
+async function cmStockAction(type, key) {
   var raw = prompt(type === 'opening_stock' ? t('How many packets do you have now?') : t('How many packets?'));
   if (raw === null) return;
   var q = CM.parseQty(raw);
   if (!(q >= 0) || (q === 0 && type !== 'opening_stock')) { toast(t('Enter the number of packets.'), '⚠️'); return; }
-  var gone = type === 'opening_stock' ? CM.missingPackets(cmStore.rows('entries'), key, q) : 0;
+  var counting = type === 'opening_stock' && CM.ready([], cmStore.rows('entries')).product(key);
+  if (counting && !(await cmFresh())) return;
+  var gone = counting ? CM.missingPackets(cmStore.rows('entries'), key, q) : 0, note = '';
+  var found = counting ? CM.foundPackets(cmStore.rows('entries'), key, q) : { packets: 0, rows: [] };
   if (gone) {
     // A count below the app's figure means packets are gone: record them, never hide them.
-    if (!confirm(t('{n} packets are missing. Record them as a loss?', { n: cmQty(gone) }))) return;
-    type = 'loss'; q = gone;
+    if (!confirm(t('{n} packets are missing. Enter all sales first. Record them as a loss?', { n: cmQty(gone) }))) return;
+    type = 'loss'; q = gone; note = CM.COUNT_NOTE;
   } else if (type === 'opening_stock') {
+    if (found.packets) {   // they were never lost: correct the loss instead of adding stock
+      if (!confirm(t('{n} packets are back. Remove them from the recorded loss?', { n: cmQty(found.packets) }))) return;
+      found.rows.forEach(function (row) {
+        if (row.quantity) cmStore.put('entries', row); else cmStore.remove('entries', row.offline_id);
+      });
+    }
     // "Set count" means what is on the shelf now. Check before removing anything.
     var rest = CM.stock(cmStore.rows('entries').filter(function (e) { return e.entry_type !== 'opening_stock'; }), key);
     if (q - rest < 0) { toast(t('Record a loss for missing packets instead.'), '⚠️'); return; }
     q = CM.round(q - rest);
     cmReplaceOpening('opening_stock', key);
   }
-  cmSaveEntry({ entry_type: type, product_key: key, quantity: q,
+  cmSaveEntry({ entry_type: type, product_key: key, quantity: q, note: note,
     amount: type === 'loss' ? CM.round(q * cmProduct(key).price) : 0 });
   toast(t('Saved')); cmRefresh();
 }
@@ -444,7 +467,7 @@ function cmRemoveImport() {
   var entries = cmStore.rows('entries');
   var used = new Set(entries.filter(function (e) { return !e.import_id; }).map(function (e) { return e.contact_id; }));
   var imported = entries.filter(function (e) { return e.import_id; });
-  var people = Array.from(new Set(imported.map(function (e) { return e.contact_id; }))).filter(function (c) { return c && !used.has(c); });
+  var people = Array.from(new Set(imported.map(function (e) { return e.contact_id; }))).filter(function (c) { return c && c !== CM_OWNER && !used.has(c); });
   // ponytail: one delete request per row on the next sync; add a bulk route if removal is slow.
   cmStore.remove('entries', imported.map(function (e) { return e.offline_id; }));
   if (people.length) cmStore.remove('contacts', people);

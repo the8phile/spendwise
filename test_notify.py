@@ -55,13 +55,14 @@ def test_messages_in_both_languages():
 def fake_post(monkeypatch, status=201, error=None):
     calls = []
 
-    def post(url, *args, **kwargs):
+    def post(session, url, *args, **kwargs):
+        assert session.max_redirects == 0   # the address check must hold: no redirect is followed
         calls.append(url)
         if error:
             raise error
         return SimpleNamespace(status_code=status, reason="x", text="", headers={}, json=lambda: None)
 
-    monkeypatch.setattr(requests, "post", post)
+    monkeypatch.setattr(requests.Session, "post", post)
     return calls
 
 

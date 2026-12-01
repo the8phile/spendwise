@@ -3,6 +3,7 @@ import base64
 import json
 import re
 
+import requests
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from pywebpush import WebPushException, webpush
@@ -76,8 +77,10 @@ def send(private_key: str, device: dict, title: str, body: str) -> str:
     """"sent", "gone" (to be forgotten) or "failed". Never raises."""
     if not allowed_endpoint(device["endpoint"]):
         return "gone"
+    session = requests.Session()
+    session.max_redirects = 0   # the checked address is the only one called
     try:
-        webpush(subscription_info={"endpoint": device["endpoint"],
+        webpush(requests_session=session, subscription_info={"endpoint": device["endpoint"],
                                    "keys": {"p256dh": device["p256dh"], "auth": device["auth"]}},
                 data=json.dumps({"title": title, "body": body}), vapid_private_key=private_key,
                 vapid_claims={"sub": SUBJECT}, ttl=43200, timeout=10)
