@@ -13,9 +13,10 @@ public/chipsme*.js        ChipsMe calculations, local store and screens
 public/money*.js          money overview calculations and screens
 public/commands*.js       typed and spoken commands: rows, screen, voice
 public/sheets-ui.js       Google Sheets screen and automatic sending
-public/sheets-script.gs   Apps Script that places records in the sheet
+public/sheets-script.gs   Apps Script that writes the website's tabs
 public/manifest.json      install settings (icons in public/icons/)
 app.py                    FastAPI backend: accounts, sync, receipt scanner, AI routes
+sheet_tables.py           builds the tables written to the sheet
 test_app.py               backend tests
 test_*.mjs                frontend tests
 tools/i18n_extract.py     lists strings missing a French translation
@@ -44,8 +45,9 @@ vercel.json               Vercel settings (FastAPI preset, headers)
   the capital target and the limit are typed in the app (Money settings).
 - Commands: type or say one sentence in English or French; Claude proposes the
   records, you check them, then save. Only listed accounts can use it.
-- Google Sheets: new ChipsMe sales and payments are added to the sheet's record
-  and pending tabs. One direction only; edits and deletions are not sent.
+- Google Sheets: the website rewrites its own `SW ` tabs (sales, credit,
+  customers, stock and money, monthly, overview) after each change, and can
+  clear them. Other tabs are never touched. Nothing is read from the sheet.
 - Installable on phones; works offline and reports what is still waiting.
 
 ### Importing the ChipsMe spreadsheet
@@ -61,10 +63,12 @@ Then in the app: ChipsMe, Import, choose the file, check the names, confirm.
 
 ### Connecting a Google Sheet
 
-In the app: Money settings, Google Sheets. Make a copy of the sheet first, copy
-the script, paste it under Extensions, Apps Script, deploy it as a web app, and
-paste its address into the app. Keep the address and the script private. Test on
-the copy, delete the test records in the app, then repeat for the real sheet.
+In the app: Money settings, Google Sheets. Copy the script, open your Google
+Sheet, choose Extensions, Apps Script, replace everything with the script and
+save. Choose Deploy, New deployment, Web app; execute as yourself, access for
+anyone. Paste the web app address into the app, save, test the connection, turn
+sync on and tap Send now. Keep the address and the script private. Do not type
+in the `SW ` tabs: they are rewritten. Try it on a test sheet first.
 
 ### Environment variables (Vercel project settings)
 
@@ -101,6 +105,7 @@ node --test test_chipsme_store.mjs
 node --test test_money.mjs
 node --test test_commands.mjs
 node --test test_sheets_script.mjs
+node --test test_sheets_ui.mjs
 node --test test_install.mjs
 python tools/i18n_extract.py
 ```
