@@ -61,7 +61,8 @@ show.
 
 The app saves it only while the box is on, a few seconds after a change or after opening, and only
 when both record stores have synced with nothing left waiting. So a phone with old or unsent records
-cannot replace newer figures.
+cannot replace newer figures. A device sends it only when its figures differ from what it last sent,
+and names the account they belong to; the server refuses a summary sent under another account.
 
 ## Server
 

@@ -408,3 +408,18 @@ test('unsent but untouched settings never replace the cloud on a first sync', as
   assert.deepEqual(clone(d.ctx.mnSettings()), MINE);
   assert.deepEqual(d.cloud.money, MINE);
 });
+
+test('an expense deleted while a sync is reading is not brought back', async () => {
+  const d = await synced();
+  const row = { offline_id: '7', name: 'x', amount: 1, category: 'food', type: 'out', date: '2026-01-01', deleted: 0 };
+  d.net.rows.tok = [row];
+  d.ctx.expenses = [d.ctx.expenseFromApi(row)];
+  d.net.hook = async (method, path) => {
+    if (method !== 'GET' || path !== '/expenses') return;
+    d.net.hook = null;
+    d.ctx.expenses = [];                          // deleted while the answer is on its way
+    await d.ctx.cloudDeleteExpense('7');
+  };
+  assert.equal(await d.sync(), true);
+  assert.deepEqual(d.ctx.expenses.map(e => String(e.id)), []);
+});

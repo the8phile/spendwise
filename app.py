@@ -1176,6 +1176,7 @@ Total = Annotated[float, Field(ge=-1e15, le=1e15, allow_inf_nan=False)]
 
 class BoxSummaryIn(BaseModel):
     """What only the app works out; the numbers its money screens show."""
+    account: str = Field(max_length=320)   # whose figures these are
     net: Total
     savings: Total
     owed: Total
@@ -1216,9 +1217,12 @@ def box_delete(user: User):
 
 @app.put("/api/box/summary")
 def box_summary(body: BoxSummaryIn, user: User):
+    # A page left open from another account can hold its figures and this account's sign-in.
+    if body.account.strip().lower() != user["email"]:
+        raise HTTPException(409, "These figures belong to another account")
     with engine.begin() as conn:
         saved = conn.execute(text("UPDATE home_boxes SET summary = :s, saved_at = :t WHERE user_id = :u"),
-                             {"s": json.dumps(body.model_dump()), "t": now(), "u": user["id"]}).rowcount
+                             {"s": json.dumps(body.model_dump(exclude={"account"})), "t": now(), "u": user["id"]}).rowcount
     if not saved:
         raise HTTPException(409, "The box is off")
     return {"ok": True}

@@ -1024,8 +1024,23 @@ def box_view(key):
     return client.get("/api/box/view", headers=auth(key))
 
 
+def email_of(token):
+    with srv.engine.connect() as conn:
+        return conn.execute(text("SELECT u.email FROM sessions s JOIN users u ON u.id = s.user_id "
+                                 "WHERE s.token_hash = :h"), {"h": srv.sha256_hex(token)}).scalar()
+
+
 def box_save(token, **changes):
-    return client.put("/api/box/summary", headers=auth(token), json={**BOX_SUMMARY, **changes})
+    body = {**BOX_SUMMARY, "account": email_of(token), **changes}
+    return client.put("/api/box/summary", headers=auth(token), json=body)
+
+
+def test_a_summary_is_saved_only_under_its_own_account(token):
+    key = box_key(token)
+    other = signup().json()["token"]
+    assert box_save(token, account=email_of(other)).status_code == 409
+    assert box_view(key).status_code == 409                        # nothing was saved
+    assert box_save(token, account=f" {email_of(token).upper()} ").status_code == 200
 
 
 def test_box_key_is_made_replaced_and_turned_off(token):
@@ -1075,7 +1090,7 @@ def test_box_summary_takes_only_numbers_and_a_month(token):
         assert box_save(token, **bad).status_code == 422
     for number in (float("inf"), float("nan")):
         with pytest.raises(ValueError):
-            srv.BoxSummaryIn(**{**BOX_SUMMARY, "net": number})
+            srv.BoxSummaryIn(**{**BOX_SUMMARY, "account": "a@example.com", "net": number})
 
 
 def test_box_figures_follow_the_records(token, monkeypatch):

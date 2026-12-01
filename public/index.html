@@ -1849,6 +1849,7 @@ async function cloudSaveExpense(exp) {
 async function cloudDeleteExpense(offlineId) {
   if (!cloudAvailable() || !USER_PROFILE.accountEmail) return;   // guests have no cloud copy
   const id = String(offlineId);
+  _deletedHere.add(prefsAccount() + ' ' + id);
   setPendingDeletes(Array.from(new Set(pendingDeletes().concat(id))));
   if (!cloudSignedIn()) return;
   try { await api('DELETE', '/expenses/' + encodeURIComponent(id)); }
@@ -1984,6 +1985,7 @@ function cloudRestorePrefs() {
 // ponytail: pushes all local expenses on each sync (no change tracking); fine for
 // a few thousand rows. Track changed ids if payloads ever get large.
 const _cloudSyncing = {};   // session -> its running sync, never handed to another one
+const _deletedHere = new Set();   // "account id": a sync already reading must not bring these back
 function cloudSync() {
   if (!cloudSignedIn()) return Promise.resolve(false);
   const session = prefsAccount() + ' ' + apiToken();
@@ -2012,7 +2014,7 @@ async function _cloudSyncOnce() {
     const deleted = new Set(rows.filter(function(r) { return r.deleted; }).map(function(r) { return r.offline_id; }));
     const kept    = expenses.filter(function(e) { return !deleted.has(String(e.id)); });
     const have    = new Set(kept.map(function(e) { return String(e.id); }));
-    const added   = rows.filter(function(r) { return !r.deleted && !have.has(r.offline_id); }).map(expenseFromApi);
+    const added   = rows.filter(function(r) { return !r.deleted && !have.has(r.offline_id) && !_deletedHere.has(email + ' ' + r.offline_id); }).map(expenseFromApi);
     expenses = kept.concat(added);
 
     const wasDirty = prefsState(email).dirty;   // a push may clear these while we pull

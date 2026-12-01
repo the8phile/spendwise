@@ -1,7 +1,7 @@
 /* iPhone Home Screen box: the setup screen and the summary the box reads. The key is
  * shown once, inside the script, and is never written to browser storage. */
 var homeBox = boxFresh('');
-function boxFresh(account) { return { account: account, data: null, script: '', message: '', busy: false, timer: null }; }
+function boxFresh(account) { return { account: account, data: null, script: '', shown: false, sent: '', message: '', busy: false, timer: null }; }
 function boxMine() {
   if (homeBox.account !== prefsAccount()) { clearTimeout(homeBox.timer); homeBox = boxFresh(prefsAccount()); }
   return homeBox;
@@ -9,7 +9,7 @@ function boxMine() {
 /* The numbers the money screens show. */
 function boxSummary() {
   var x = mnTotals(), month = today().slice(0, 7), earned = mnMonth(month);
-  return { net: x.net, savings: x.savings, owed: x.owed, month: month, month_earned: earned.total, month_cashback: earned.cashback };
+  return { account: prefsAccount(), net: x.net, savings: x.savings, owed: x.owed, month: month, month_earned: earned.total, month_cashback: earned.cashback };
 }
 /* True only when both record stores reached the server with nothing left waiting, so a
  * phone with old or unsent records cannot replace newer figures. */
@@ -22,9 +22,15 @@ async function boxSend() {
   if (!cloudSignedIn() || !navigator.onLine) return;
   // "Off" is asked again each time: it may have been switched on from another device.
   if (!s.data || !s.data.on) s.data = await api('GET', '/box');
-  if (!s.data.on || !(await boxSynced()) || s !== boxMine()) return;
-  try { await api('PUT', '/box/summary', boxSummary()); }
-  catch (e) { if (e.status === 409) s.data = null; throw e; }   // switched off elsewhere
+  if (!s.data.on) { s.sent = ''; return; }
+  // Unchanged figures cost no sync, and never replace what another device saved since.
+  if (s.sent === JSON.stringify(boxSummary()) || !(await boxSynced()) || s !== boxMine()) return;
+  var summary = boxSummary();
+  try { await api('PUT', '/box/summary', summary); }
+  catch (e) { if (e.status === 409) { s.data = null; s.sent = ''; } throw e; }   // switched off elsewhere
+  s.sent = JSON.stringify(summary);
+  if (s.data) s.data.saved_at = new Date().toISOString();
+  boxDraw();
 }
 /* After a change or a sync: save 5 seconds after the last one. */
 function boxAuto() {
@@ -59,18 +65,24 @@ function boxCreate() {
   return boxDo(async function (s) {
     var reply = await fetch('/home-box.js');   // read first: a failure here must not stop the old box
     if (!reply.ok) throw new Error();
-    var template = await reply.text(), out = await api('POST', '/box');
-    s.script = boxScript(template, out.key); s.data = { on: true, saved_at: '' };
+    var template = await reply.text();
+    if (s !== boxMine()) return;   // another account signed in meanwhile
+    var out = await api('POST', '/box');
+    s.script = boxScript(template, out.key); s.shown = false; s.sent = ''; s.data = { on: true, saved_at: '' };
+    boxDraw();   // on screen before the first save, which may be slow
     await boxSend();
     s.data = await api('GET', '/box');
   });
 }
 function boxOff() {
-  return boxDo(async function (s) { await api('DELETE', '/box'); s.script = ''; s.data = { on: false, saved_at: '' }; });
+  return boxDo(async function (s) { await api('DELETE', '/box'); s.script = ''; s.sent = ''; s.data = { on: false, saved_at: '' }; });
 }
 function boxCopy() {
-  var area = document.getElementById('box-script');
-  var show = function () { area.style.display = ''; area.select(); };   // clipboard refused: copy by hand
+  var show = function () {   // clipboard refused: copy by hand
+    boxMine().shown = true;
+    var area = document.getElementById('box-script');
+    if (area) { area.style.display = ''; area.select(); }
+  };
   try { navigator.clipboard.writeText(boxMine().script).then(function () { toast(t('Script copied')); }, show); }
   catch (e) { show(); }
 }
@@ -86,7 +98,7 @@ function boxDraw() {
     : t('Figures last saved: {when}', { when: new Date(s.data.saved_at.replace(/\.\d+/, '')).toLocaleString(appLocale()) });
   var script = s.script ? '<div>' + t('Copy it now: the script is shown only this once.') + '</div>'
     + '<button class="btn-primary" style="width:100%" onclick="boxCopy()">' + t('Copy script') + '</button>'
-    + '<textarea class="f-input" id="box-script" rows="6" readonly style="display:none" translate="no"></textarea>' : '';
+    + '<textarea class="f-input" id="box-script" rows="6" readonly' + (s.shown ? '' : ' style="display:none"') + ' translate="no"></textarea>' : '';
   var buttons = s.data.on
     ? '<button class="btn-ghost"' + off + ' onclick="boxCreate()">' + t('Make a new script') + '</button><button class="btn-ghost"' + off + ' onclick="boxOff()">' + t('Turn off the box') + '</button>'
     : '<button class="btn-primary" style="width:100%"' + off + ' onclick="boxCreate()">' + t('Create script') + '</button>';
@@ -105,4 +117,4 @@ async function boxLoad() {
   try { s.data = await api('GET', '/box'); } catch (e) { s.message = boxProblem(e); }
   boxDraw();
 }
-CM_PAGES.box = function () { var s = boxMine(); s.message = ''; s.script = ''; boxDraw(); if (cloudSignedIn()) boxLoad(); };
+CM_PAGES.box = function () { var s = boxMine(); if (!s.busy) { s.message = ''; s.script = ''; } boxDraw(); if (cloudSignedIn()) boxLoad(); };

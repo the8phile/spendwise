@@ -44,15 +44,16 @@ function draw(result, small) {
   line('SpendWise', 11, true, true);
   const d = result.data;
   if (!d) { widget.addSpacer(6); line(result.note, 13, false, false, 5); return widget; }
-  line(L.net + '  ' + amount(d.net), 18, true);
+  if (small) { line(L.net, 11, false, true); line(amount(d.net), 18, true); }   // too narrow for one line
+  else line(L.net + '  ' + amount(d.net), 18, true);
   if (!small && d.change !== null && d.day.slice(0, 7) === TODAY.slice(0, 7)) {
-    const percent = d.percent === null ? '' : ' (' + (d.percent > 0 ? '+' : '') + d.percent + '%)';
+    const percent = d.percent === null ? '' : ' (' + (d.percent > 0 ? '+' : '') + d.percent.toLocaleString(L.locale) + '%)';
     line((d.change < 0 ? '▼ ' : '▲ +') + amount(d.change) + percent + ' ' + L.month, 11, false, true);
   }
   const now = d.today;
   line(d.day !== TODAY ? L.today + ': ' + L.offline
     : !now.sales_count && !now.losses ? L.none
-    : L.today + ': ' + now.packets + ' ' + L.packets + ' · ' + L.sales + ' ' + amount(now.sales) + ' · ' + L.profit + ' ' + amount(now.profit), 12);
+    : L.today + ': ' + now.packets + ' ' + L.packets + ' · ' + L.sales + ' ' + amount(now.sales) + ' · ' + L.profit + ' ' + amount(now.profit), 12, false, false, small ? 4 : 1);
   if (small) return widget;
   line(L.owed + '  ' + amount(d.owed), 12);
   line(L.savings + '  ' + amount(d.savings, true) + (d.last_cashback ? ' · ' + L.cashback + ' +' + amount(d.last_cashback, true) : ''), 12);
