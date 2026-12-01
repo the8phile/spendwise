@@ -48,6 +48,23 @@ var MN = (function () {
     });
     return CM.round(base + own + moved);
   }
+  /* What the money made in a month (YYYY-MM): business profits, savings cashback and
+   * personal income minus spending. Opening figures and moves between pockets are not earnings. */
+  function monthEarnings(entries, expenses, month, chipsProfit) {
+    function within(x) { return String(x.date).indexOf(month) === 0; }
+    var business = ventureMonth(entries, month);
+    var days = pick(of(entries, 'savings'), 'cashback').filter(within)
+      .sort(function (a, b) { return a.date.localeCompare(b.date); });
+    var cashback = sum(days, function (e) { return e.amount; });
+    var own = sum(expenses.filter(within), function (x) { return x.type === 'in' ? x.amount : -x.amount; });
+    return { total: CM.round(chipsProfit + business.income - business.costs + cashback + own), cashback: cashback,
+             lastCashback: days.length ? days[days.length - 1].amount : 0 };
+  }
+  /* Percent grown: the earnings against what was held before them. null when nothing was. */
+  function growth(net, earned) {
+    var before = CM.round(net - earned);
+    return before > 0 ? Math.round(earned / before * 1000) / 10 : null;
+  }
   function todaySpend(expenses, day) {
     return sum(expenses, function (x) { return x.type === 'out' && x.date === day ? x.amount : 0; });
   }
@@ -56,5 +73,6 @@ var MN = (function () {
     return spent > limit ? 'over' : spent >= limit * 0.8 ? 'warn' : 'ok';
   }
   return { localDate: localDate, of: of, ventureCash: ventureCash, ventureMonth: ventureMonth, recovery: recovery,
-           savings: savings, personal: personal, todaySpend: todaySpend, limitState: limitState };
+           savings: savings, personal: personal, todaySpend: todaySpend, limitState: limitState,
+           monthEarnings: monthEarnings, growth: growth };
 })();

@@ -78,3 +78,21 @@ test('cashback adds to savings and leaves personal money alone', () => {
   assert.equal(MN.savings(rows), 1000.3);
   assert.equal(MN.personal(rows, []), -1000);
 });
+test('month earnings: profits, cashback and personal flows, never opening figures or transfers', () => {
+  const rows = [e('venture', 'income', { amount: 500 }), e('venture', 'cost', { amount: 100 }),
+    e('venture', 'venture_cash', { amount: 9000 }), e('venture', 'capital_repay', { amount: 70 }),
+    e('savings', 'cashback', { amount: 1.5 }), e('savings', 'cashback', { amount: 2.25, date: '2026-11-11' }),
+    e('savings', 'cashback', { amount: 90, date: '2026-10-31' }), e('savings', 'deposit', { amount: 4000 }),
+    e('chipsme', 'opening_cash', { amount: 8000 }), e('chipsme', 'capital_in', { amount: 60 }),
+    e('personal', 'opening_balance', { amount: 3000 })];
+  const spent = [{ date: '2026-11-05', type: 'out', amount: 300 }, { date: '2026-11-06', type: 'in', amount: 50 },
+    { date: '2026-10-05', type: 'out', amount: 999 }];
+  assert.deepEqual(plain(MN.monthEarnings(rows, spent, '2026-11', 1000)), { total: 1153.75, cashback: 3.75, lastCashback: 2.25 });
+  assert.deepEqual(plain(MN.monthEarnings([], [], '2026-11', 0)), { total: 0, cashback: 0, lastCashback: 0 });
+});
+test('growth is this month against the money held before it', () => {
+  assert.equal(MN.growth(11000, 1000), 10);
+  assert.equal(MN.growth(9000, -1000), -10);
+  assert.equal(MN.growth(500, 500), null);   // nothing before: no percentage
+  assert.equal(MN.growth(-100, 50), null);
+});

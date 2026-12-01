@@ -102,6 +102,32 @@ function mnSaveForm() {
   toast(t('Saved')); nav('money', null);
 }
 
+// ── Net worth card ──
+function mnHidden() { try { return localStorage.getItem('sw_hide_amounts') === '1'; } catch (e) { return false; } }
+function mnToggleHidden() {
+  try { localStorage.setItem('sw_hide_amounts', mnHidden() ? '0' : '1'); } catch (e) {}
+  if (document.querySelector('#p-money.active')) CM_PAGES.money(); else mnDashboard();
+  translateDom(document.querySelector('.page.active'));
+}
+/* A bank-card view of the net worth with this month's earnings. link opens the overview. */
+function mnCardHtml(x, link) {
+  var d = cmData(), month = today().slice(0, 7), hide = mnHidden();
+  var earned = MN.monthEarnings(mnRows(), expenses, month, CM.profit(d.entries, month + '-01', month + '-31').profit);
+  var percent = MN.growth(x.net, earned.total), down = earned.total < 0;
+  function shown(text) { return hide ? '••••••' : text; }
+  var change = (down ? '▼ ' : '▲ +') + shown(cmMoneyText(earned.total))
+    + (percent === null || hide ? '' : ' (' + (percent > 0 ? '+' : '') + percent.toLocaleString(appLocale()) + '%)');
+  var amount = '<span class="nw-amount">' + shown(cmMoneyText(x.net)) + '</span>';
+  return '<div class="nw-card"><div class="nw-mini" aria-hidden="true"><b translate="no">SpendWise</b><span translate="no">•••• ••••</span></div>'
+    + '<div class="nw-top"><span class="nw-label">' + t('Total net worth') + '</span>'
+    + '<button class="nw-eye" onclick="mnToggleHidden()" aria-pressed="' + hide + '" aria-label="' + (hide ? t('Show amounts') : t('Hide amounts')) + '"><i class="ti ' + (hide ? 'ti-eye-off' : 'ti-eye') + '" aria-hidden="true"></i></button></div>'
+    + (link ? '<button class="nw-open" onclick="nav(\'money\',null)" title="' + t('Open overview') + '">' + amount + '</button>' : amount)
+    + '<div class="nw-change' + (down ? ' down' : '') + '"><span translate="no">' + change + '</span> ' + t('this month') + '</div>'
+    + (earned.cashback ? '<div class="nw-cash">' + t('Savings cashback: {day} last day, {month} this month',
+        { day: shown('+' + mnExact(earned.lastCashback)), month: shown('+' + mnExact(earned.cashback)) }) + '</div>' : '')
+    + '</div>';
+}
+
 // ── Screens ──
 CM_PAGES.money = function () {
   var x = mnTotals(), d = cmData(), month = today().slice(0, 7);
@@ -109,7 +135,7 @@ CM_PAGES.money = function () {
   var lossAll = CM.profit(d.entries, '', '9999-99-99').losses;
   document.getElementById('mn-overview').innerHTML = cmHead(t('Overview'), 'dashboard')
     + mnUnsynced()
-    + '<div class="summary-strip">' + cmCard(t('Net worth'), cmMoneyText(x.net), 's-card-balance') + '</div>'
+    + mnCardHtml(x, false)
     + (CM.ready(d.products, d.entries).all ? '' : '<div class="card" style="margin-bottom:12px">' + t('ChipsMe figures need opening cash and stock counts. Enter them in ChipsMe.') + '</div>')
     + mnTodayCard()
     + '<div class="set-list">' + mnItem('ChipsMe', x.chips, "nav('chips',null)")
@@ -163,7 +189,7 @@ CM_PAGES['money-settings'] = function () {
 function mnDashboard() {
   var box = document.getElementById('mn-home');
   if (!box) return;
-  box.innerHTML = '<div class="set-list">' + mnItem(t('Net worth'), mnTotals().net, "nav('money',null)") + '</div>' + mnTodayCard();
+  box.innerHTML = mnCardHtml(mnTotals(), true) + mnTodayCard();
   translateDom(box);
 }
 /* Used by analyzeSpending(): the daily limit appears on the Notifications page. */
