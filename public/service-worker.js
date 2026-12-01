@@ -1,5 +1,5 @@
-const CACHE = 'spendwise-v12';
-const PRECACHE = ['/', '/index.html', '/manifest.json', '/i18n.js', '/chipsme.js', '/money.js', '/commands.js', '/chipsme-store.js', '/chipsme-ui.js', '/money-ui.js', '/commands-ui.js', '/sheets-ui.js', '/sheets-script.gs', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-180.png'];
+const CACHE = 'spendwise-v13';
+const PRECACHE = ['/', '/index.html', '/manifest.json', '/i18n.js', '/chipsme.js', '/money.js', '/commands.js', '/chipsme-store.js', '/chipsme-ui.js', '/money-ui.js', '/commands-ui.js', '/sheets-ui.js', '/notify-ui.js', '/sheets-script.gs', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-180.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(PRECACHE)).then(() => self.skipWaiting()));
@@ -26,4 +26,17 @@ self.addEventListener('fetch', e => {
       return cached || network;
     }))
   );
+});
+
+self.addEventListener('push', e => {
+  let message = {};
+  try { message = e.data.json(); } catch (err) { /* an empty push still shows something */ }
+  e.waitUntil(self.registration.showNotification(message.title || 'SpendWise',
+    { body: message.body || '', icon: '/icons/icon-192.png', badge: '/icons/icon-192.png' }));
+});
+
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    .then(list => (list.length ? list[0].focus() : self.clients.openWindow('/'))));
 });

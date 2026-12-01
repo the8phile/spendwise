@@ -29,3 +29,7 @@ test('everything precached exists, and every script the page loads is precached'
 test('the worker answers from its current cache only', () => {
   assert.doesNotMatch(worker, /caches\.match\(/);
 });
+test('the worker shows pushed messages and opens the app on a tap', () => {
+  assert.match(worker, /addEventListener\('push'[\s\S]*showNotification/);
+  assert.match(worker, /addEventListener\('notificationclick'/);
+});
