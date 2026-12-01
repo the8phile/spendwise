@@ -517,7 +517,11 @@ OTHER_SCRIPT = "https://script.google.com/macros/s/" + "B" * 40 + "/exec"
 
 
 def sheet_on(token, url=SCRIPT, since="2026-01-01", enabled=True):
-    return client.put("/api/sheets", headers=auth(token), json={"url": url, "since": since, "enabled": enabled})
+    """Saves the address, then switches on: a new address is always saved switched off."""
+    def put():
+        return client.put("/api/sheets", headers=auth(token), json={"url": url, "since": since, "enabled": enabled})
+    first = put()
+    return put() if first.status_code == 200 else first
 
 
 def record(oid, entry_type="sale", **kw):
@@ -662,3 +666,39 @@ def test_sheet_test_writes_nothing_and_send_needs_setup(token, monkeypatch):
     assert client.post("/api/sheets/test", headers=h).json() == {"ok": True}
     assert calls[0][2]["action"] == "test" and calls[0][2]["records"] == []
     assert client.post("/api/sheets/send", headers=h).status_code == 409    # switched off
+
+
+def test_sheet_new_address_is_saved_switched_off(token):
+    def put(url):
+        return client.put("/api/sheets", headers=auth(token),
+                          json={"url": url, "since": "2026-01-01", "enabled": True}).json()["enabled"]
+    assert put(SCRIPT) is False and put(SCRIPT) is True
+    assert put(OTHER_SCRIPT) is False
+
+
+def test_sheet_writers_lock_the_settings_before_reading(token, monkeypatch):
+    h = auth(token)
+    client.put("/api/ledger", headers=h, json=[record("s1", contact_id="")])
+    sheet_on(token)
+    events, real_load, real_lock = [], srv.load_sheets, srv.lock_sheets
+    monkeypatch.setattr(srv, "load_sheets", lambda *a: events.append("load") or real_load(*a))
+    monkeypatch.setattr(srv, "lock_sheets", lambda *a: events.append("lock") or real_lock(*a))
+    fake_script(monkeypatch)
+    client.post("/api/sheets/send", headers=h)
+    assert events == ["load", "lock", "load"]          # read to send, then lock before recording
+    events.clear()
+    client.put("/api/sheets", headers=h, json={"url": SCRIPT, "since": "2026-01-01", "enabled": False})
+    assert events[events.index("lock") + 1] == "load"
+
+
+def test_two_first_sheet_requests_share_one_secret(token, monkeypatch):
+    first = client.get("/api/sheets", headers=auth(token)).json()["secret"]
+    real, calls = srv.load_sheets, []
+
+    def stale(conn, user_id):   # as if read before the other request saved
+        calls.append(1)
+        state = real(conn, user_id)
+        return {**state, "secret": ""} if len(calls) == 1 else state
+
+    monkeypatch.setattr(srv, "load_sheets", stale)
+    assert client.get("/api/sheets", headers=auth(token)).json()["secret"] == first

@@ -1090,7 +1090,6 @@ var I18N = {
     'Make a copy of your sheet and test there first.': 'Faites une copie de votre feuille et testez d’abord dessus.',
     'Never': 'Jamais',
     'Only ChipsMe sales and payments are sent. Editing or deleting in the app does not change the sheet.': 'Seules les ventes et les encaissements ChipsMe sont envoyés. Modifier ou supprimer dans l’application ne change pas la feuille.',
-    'Paste the web app address here, save, and test the connection.': 'Collez ici l’adresse de l’application Web, enregistrez et testez la connexion.',
     'Records waiting': 'Écritures en attente',
     'Save the address first.': 'Enregistrez d’abord l’adresse.',
     'Script copied': 'Script copié',
@@ -1106,7 +1105,19 @@ var I18N = {
     '{n} records sent.': '{n} écritures envoyées.',
     '{n} changes still waiting to sync.': '{n} modifications attendent encore d’être synchronisées.',
     'Could not sync yet. Your changes are saved on this device.': 'Synchronisation impossible pour l’instant. Vos modifications sont enregistrées sur cet appareil.',
-    '1 change still waiting to sync.': '1 modification attend encore d’être synchronisée.'
+    '1 change still waiting to sync.': '1 modification attend encore d’être synchronisée.',
+    'Missing tab: {tab}': 'Onglet manquant : {tab}',
+    'Unexpected header in {tab}, row {row}, column {column}': 'En-tête inattendu dans {tab}, ligne {row}, colonne {column}',
+    'Row {row} in {tab} is not empty. Nothing was overwritten. Clear that row.': 'La ligne {row} de {tab} n’est pas vide. Rien n’a été écrasé. Videz cette ligne.',
+    'The sheet script answered {status}': 'Le script de la feuille a répondu {status}',
+    'Saved. Test the connection, then turn sync on.': 'Enregistré. Testez la connexion, puis activez la synchronisation.',
+    'Paste the web app address here, save, test the connection, then turn sync on.': 'Collez ici l’adresse de l’application Web, enregistrez, testez la connexion, puis activez la synchronisation.',
+    'Could not reach the sheet script': 'Impossible de joindre le script de la feuille',
+    'Sheet sync is off': 'La synchronisation avec la feuille est désactivée',
+    'Add the web app address first': 'Ajoutez d’abord l’adresse de l’application Web',
+    'The sheet script sent an unexpected redirect. Check who has access.': 'Le script de la feuille a redirigé de façon inattendue. Vérifiez qui a accès.',
+    'The sheet script did not answer properly. Check the deployment.': 'Le script de la feuille n’a pas répondu correctement. Vérifiez le déploiement.',
+    'The sheet script reported an error': 'Le script de la feuille a signalé une erreur'
   }
 };
 

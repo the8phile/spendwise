@@ -7318,7 +7318,8 @@ function _netGoOnline() {
   // Two-way sync with the cloud if signed in; records of both kinds
   Promise.all([cloudSync(), cmStore.sync()]).then(function(done) {
     var ok = done[0] && done[1];
-    offlineBarResult(ok, cmStore.unsynced() + pendingDeletes().length);
+    var email = prefsAccount(), settings = email ? Object.keys(prefsState(email).dirty).length : 0;
+    offlineBarResult(ok, cmStore.unsynced() + pendingDeletes().length + settings);
     if (!done[0]) { _updateNetDot(true); return; }
     cloudRefreshViews();
     _updateNetDot(true, t(ok ? 'Synced ✓' : 'Online'));

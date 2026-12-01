@@ -751,6 +751,12 @@ class SheetsIn(BaseModel):
         return self
 
 
+def lock_sheets(conn, user_id: str) -> None:
+    """Takes the row lock before reading, so a save and a send cannot undo each other."""
+    conn.execute(text("UPDATE prefs SET updated_at = updated_at WHERE user_id = :u AND key = 'sheets'"),
+                 {"u": user_id})
+
+
 def load_sheets(conn, user_id: str) -> dict:
     raw = conn.execute(text("SELECT value FROM prefs WHERE user_id = :u AND key = 'sheets'"),
                        {"u": user_id}).scalar()
@@ -775,8 +781,11 @@ def sheet_answer(user_id: str) -> dict:
     with engine.begin() as conn:
         state = load_sheets(conn, user_id)
         if not state["secret"]:
-            state["secret"] = secrets.token_urlsafe(32)
-            save_sheets(conn, user_id, state)
+            # DO NOTHING and read again: of two first requests, both get the same secret.
+            conn.execute(text("INSERT INTO prefs (user_id, key, value, updated_at) VALUES (:u, 'sheets', :v, :t) "
+                              "ON CONFLICT (user_id, key) DO NOTHING"),
+                         {"u": user_id, "v": json.dumps({**state, "secret": secrets.token_urlsafe(32)}), "t": now()})
+            state = load_sheets(conn, user_id)
         return {**state, "waiting": len(waiting_records(conn, user_id, state))}
 
 
@@ -789,12 +798,16 @@ def sheets_get(user: User):
 def sheets_put(body: SheetsIn, user: User):
     sheet_answer(user["id"])   # makes the secret
     with engine.begin() as conn:
+        lock_sheets(conn, user["id"])
         state = load_sheets(conn, user["id"])
-        if body.url != state["url"]:
+        moved = body.url != state["url"]
+        if moved:
             # Another sheet (or a new deployment): send again; the script skips rows it has.
             conn.execute(text("DELETE FROM sheet_sent WHERE user_id = :u"), {"u": user["id"]})
             state["last_sent_at"] = state["last_error"] = ""
         state.update(body.model_dump())
+        if moved:
+            state["enabled"] = False   # test the new address and check the date before anything is sent
         save_sheets(conn, user["id"], state)
     return sheet_answer(user["id"])
 
@@ -841,6 +854,7 @@ def sheets_test(user: User):
 
 def note_result(user_id: str, url: str, error: str, accepted: list) -> None:
     with engine.begin() as conn:
+        lock_sheets(conn, user_id)
         state = load_sheets(conn, user_id)
         if state["url"] != url:   # changed while sending: what happened belongs to the old sheet
             return

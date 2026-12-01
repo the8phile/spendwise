@@ -13,7 +13,12 @@ function sheetsProblem(e) {
   if (e.message === 'wrong-secret') return t('Wrong secret code. Copy the script again and deploy it again.');
   if (e.message === 'busy') return t('The sheet is busy. Try again shortly.');
   if (e.status === 422) return t('Use the web app address that starts with https://script.google.com and ends with /exec.');
-  return e.message;   // short message from the server or the script
+  var msg = String(e.message), m;   // a short message from the server or the script
+  if ((m = /^Missing tab: (.+)$/.exec(msg))) return t('Missing tab: {tab}', { tab: m[1] });
+  if ((m = /^Unexpected header in (.+), row (\d+), column (\d+)$/.exec(msg))) return t('Unexpected header in {tab}, row {row}, column {column}', { tab: m[1], row: m[2], column: m[3] });
+  if ((m = /^Row (\d+) in (.+) is not empty$/.exec(msg))) return t('Row {row} in {tab} is not empty. Nothing was overwritten. Clear that row.', { row: m[1], tab: m[2] });
+  if ((m = /^The sheet script answered (\d+)$/.exec(msg))) return t('The sheet script answered {status}', { status: m[1] });
+  return t(msg);
 }
 /* One call for this account; null if the account changed meanwhile. */
 async function sheetsCall(method, path, body) {
@@ -43,7 +48,7 @@ function sheetsDraw() {
     + [t('Make a copy of your sheet and test there first.'), t('Copy the script below.'),
        t('In the sheet, open Extensions, then Apps Script. Paste the script and save.'),
        t('Choose Deploy, New deployment, Web app. Execute as yourself, access for anyone.'),
-       t('Paste the web app address here, save, and test the connection.'),
+       t('Paste the web app address here, save, test the connection, then turn sync on.'),
        t('Before switching to your real sheet, delete test records in the app.')].map(function (x) { return '<li>' + x + '</li>'; }).join('')
     + '</ol><button class="btn-ghost" onclick="sheetsCopy()">' + t('Copy script') + '</button>'
     + '<textarea class="f-input" id="sheets-script" rows="6" readonly style="display:none" translate="no"></textarea>'
@@ -76,9 +81,10 @@ async function sheetsDo(work) {
 }
 function sheetsSave() {
   return sheetsDo(async function (s) {
-    var data = await sheetsCall('PUT', '/sheets', s.form);
+    var wanted = s.form.enabled, data = await sheetsCall('PUT', '/sheets', s.form);
     if (!data) return;
-    s.data = data; s.form = null; s.message = t('Saved');
+    s.data = data; s.form = null;
+    s.message = wanted && !data.enabled ? t('Saved. Test the connection, then turn sync on.') : t('Saved');
     if (data.enabled) sheetsAuto();
   });
 }
@@ -124,7 +130,8 @@ function sheetsAuto() {
     if (s !== sheetsMine() || !cloudSignedIn()) return;
     s.at = Date.now();
     try {
-      if (!s.data) { var data = await sheetsCall('GET', '/sheets'); if (!data) return; s.data = data; }
+      // "Off" is asked again each time: it may have been switched on from another device.
+      if (!s.data || !s.data.enabled) { var data = await sheetsCall('GET', '/sheets'); if (!data) return; s.data = data; }
       if (!s.data.enabled) return;
       var out = await sheetsCall('POST', '/sheets/send');
       if (out && out.sent && out.waiting) sheetsAuto();
