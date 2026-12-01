@@ -75,6 +75,16 @@ without a count. The Money overview says that its business figures need these op
   already wrote.
 - If the app is closed within 15 seconds of a save, the sheet updates the next time the app opens.
 
+## Clear sheet
+
+A "Clear sheet" button empties the `SW` tabs.
+
+- It asks for confirmation first.
+- Only tabs the website created are emptied. The tabs stay, and so does their mark.
+- Sync is switched off afterwards, so the tabs stay empty until the owner turns it on again.
+- Nothing in the app is deleted.
+- `POST /api/sheets/clear` does this. A send built before the clear is ignored by the script.
+
 ## Server
 
 - New module `sheet_tables.py`: a pure function that turns products, contacts and ledger rows into
@@ -124,7 +134,7 @@ The import file format is unchanged.
 ## Testing
 
 - Python: table contents for each rule above, "Not set" cases, fingerprint skip, force, empty
-  account, other pockets excluded, failed send.
+  account, other pockets excluded, failed send, clear switches sync off.
 - Script (Node with a fake spreadsheet): creates and marks tabs, refuses an unmarked tab without
   writing, clears leftovers, ignores an older send, escapes formulas.
 - App: debounce, sale editing, flag in imported note, missing keys listed, `Not set` display.
