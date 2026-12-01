@@ -139,6 +139,8 @@ button,input,select,textarea{font-family:'Plus Jakarta Sans',sans-serif;transiti
 
 /* ── Summary strip — Walley style ── */
 .summary-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:22px}
+/* A narrow column cannot hold four figures side by side: they were cut off. */
+.form-narrow .summary-strip{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
 .s-card{
   position:relative;overflow:hidden;
   background:var(--bg2);border:1px solid var(--border);border-radius:20px;
