@@ -36,9 +36,24 @@ test('profit by period includes imported sales and subtracts losses', () => {
 });
 test('stock value, owed and capital', () => {
   const products = CM.withDefaults([]);
-  assert.equal(CM.stockValue(products, rows), 208400);
+  assert.equal(CM.stockValue(products, rows), 187560);   // 104.2 packets at price minus profit
   assert.equal(CM.totalOwed(rows), 5400);
-  assert.equal(CM.capital(products, rows), 208400 + 10200 + 5400);
+  assert.equal(CM.capital(products, rows), 187560 + 10200 + 5400);
+});
+test('each sale adds its profit to capital, paid or not; payments and restocks do not', () => {
+  const products = CM.withDefaults([]);
+  const start = [e('opening_stock', { product_key: 'mini', quantity: 31 }), e('opening_cash', { amount: 1000 })];
+  const base = CM.capital(products, start);
+  const sale = (paid) => e('sale', { product_key: 'mini', quantity: 5, amount: 10000, paid, unit_profit: 200, contact_id: 'a' });
+  assert.equal(CM.capital(products, [...start, sale(10000)]), base + 1000);
+  assert.equal(CM.capital(products, [...start, sale(0)]), base + 1000);
+  assert.equal(CM.capital(products, [...start, sale(0), e('payment', { amount: 4000, contact_id: 'a' })]), base + 1000);
+  const made = [e('expense', { amount: 18000 }), e('restock', { product_key: 'mini', quantity: 10 })];
+  assert.equal(CM.capital(products, [...start, ...made]), base);
+});
+test('a profit above the price never gives stock a negative value', () => {
+  const products = [{ product_key: 'x', price: 100, unit_profit: 150 }];
+  assert.equal(CM.stockValue(products, [e('opening_stock', { product_key: 'x', quantity: 2 })]), 0);
 });
 test('negative stock adds no value', () =>
   assert.equal(CM.stockValue(CM.withDefaults([]), [e('loss', { product_key: 'max', quantity: 3 })]), 0));

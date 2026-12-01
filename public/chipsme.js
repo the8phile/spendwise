@@ -84,8 +84,12 @@ var CM = (function () {
     var gain = sum(period, function (e) { return e.entry_type === 'sale' ? e.quantity * e.unit_profit : 0; });
     return { profit: round(gain - losses), losses: losses };
   }
+  /* A packet in stock counts at what it cost: price minus its profit. So a sale adds
+   * that profit to capital, whether it is paid now or owed. sheet_tables.py does the same. */
   function stockValue(products, entries) {
-    return sum(products, function (p) { return Math.max(stock(entries, p.product_key), 0) * p.price; });
+    return sum(products, function (p) {
+      return Math.max(stock(entries, p.product_key), 0) * Math.max(p.price - (Number(p.unit_profit) || 0), 0);
+    });
   }
   function capital(products, entries) {
     return round(stockValue(products, entries) + cash(entries) + totalOwed(entries));

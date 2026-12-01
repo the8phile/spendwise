@@ -21,5 +21,5 @@
     { "offline_id": "e14", "entity": "chipsme", "entry_type": "expense", "product_key": "", "quantity": 0, "amount": 300, "paid": 0, "unit_profit": 0, "contact_id": "", "note": "", "date": "2026-02-05", "import_id": "" },
     { "offline_id": "e15", "entity": "chipsme", "entry_type": "capital_in", "product_key": "", "quantity": 0, "amount": 200, "paid": 0, "unit_profit": 0, "contact_id": "", "note": "", "date": "2026-01-04", "import_id": "" }
   ],
-  "expected": { "stock": { "mini": 10, "max": -1, "peanut": 0, "mata": 0 }, "cash": 4700, "owed": 2400, "capital": 17100 }
+  "expected": { "stock": { "mini": 10, "max": -1, "peanut": 0, "mata": 0 }, "cash": 4700, "owed": 2400, "capital": 16100 }
 }

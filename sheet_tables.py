@@ -3,8 +3,8 @@ Totals follow public/chipsme.js; test_sheet_cases.json holds both to the same fi
 import html
 
 TAB_NAMES = ["SW Sales", "SW Credit", "SW Customers", "SW Stock and money", "SW Monthly", "SW Overview"]
-DEFAULT_PRODUCTS = [("mini", "ChipsMe Mini", 2000), ("max", "ChipsMe Max", 2000),
-                    ("peanut", "Peanut", 2000), ("mata", "Mata chips", 2000)]
+DEFAULT_PRODUCTS = [("mini", "ChipsMe Mini", 2000, 200), ("max", "ChipsMe Max", 2000, 250),
+                    ("peanut", "Peanut", 2000, 200), ("mata", "Mata chips", 2000, 0)]   # price, profit
 NOT_SET = "Not set"
 OPENINGS = ("opening_cash", "opening_stock")
 STOCK_AND_MONEY = {"restock": "Restock", "loss": "Lost packets", "expense": "Expense",
@@ -33,9 +33,10 @@ def newest_openings(entries: list) -> list:
 
 
 def build_tables(products: list, contacts: list, entries: list) -> list:
-    catalog = {key: (name, price) for key, name, price in DEFAULT_PRODUCTS}
+    # name and cost of one packet (price minus profit), as stockValue in chipsme.js
+    catalog = {key: (name, max(price - profit, 0)) for key, name, price, profit in DEFAULT_PRODUCTS}
     for p in products:
-        catalog[p["product_key"]] = (plain(p["name"]), p["price"] or 0)
+        catalog[p["product_key"]] = (plain(p["name"]), max((p["price"] or 0) - (p["unit_profit"] or 0), 0))
     people = {c["contact_id"]: c for c in contacts}
     sales, credit, stock_money, months, customers = [], [], [], {}, {}
     stock, opened, cash, owed, cash_set = {key: 0 for key in catalog}, set(), 0, 0, False
@@ -124,7 +125,7 @@ def build_tables(products: list, contacts: list, entries: list) -> list:
                for month, m in sorted(months.items())]
 
     ready = cash_set and all(key in opened for key in catalog)
-    capital = sum(max(stock[key], 0) * price for key, (_, price) in catalog.items()) + cash + owed
+    capital = sum(max(stock[key], 0) * cost for key, (_, cost) in catalog.items()) + cash + owed
     overview = [
         ["Number of sales", len(sales)], ["Total sold", money(sum(r[4] for r in sales))],
         ["Gain", money(total_gain)], ["Packets sold", money(sum(r[3] for r in sales))],
