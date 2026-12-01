@@ -1486,6 +1486,7 @@ body.is-offline { margin-top: 40px; }
   var bar  = null;
   var icon = null;
   var text = null;
+  var hideTimer = null;   // a late hide must not close a newer message
 
   function getEls() {
     bar  = document.getElementById('offline-bar');
@@ -1495,6 +1496,7 @@ body.is-offline { margin-top: 40px; }
 
   function onOffline() {
     getEls(); if(!bar) return;
+    clearTimeout(hideTimer);
     bar.style.display = 'block';
     bar.className = '';
     icon.innerHTML = '<i class="ti ti-wifi-off" aria-hidden="true"></i>';
@@ -1504,6 +1506,7 @@ body.is-offline { margin-top: 40px; }
 
   function onOnline() {
     getEls(); if(!bar) return;
+    clearTimeout(hideTimer);
     document.body.classList.remove('is-offline');
     if (!cloudSignedIn()) { bar.style.display = 'none'; return; }   // guests have nothing to sync
     bar.style.display = 'block';
@@ -1518,9 +1521,10 @@ body.is-offline { margin-top: 40px; }
     bar.className = done ? 'synced' : '';
     icon.innerHTML = '<i class="ti ti-' + (done ? 'circle-check' : 'alert-triangle') + '" aria-hidden="true"></i>';
     text.textContent = done ? t('All data synced successfully!')
-      : waiting ? t('{n} changes still waiting to sync.', { n: waiting })
+      : waiting ? t(waiting === 1 ? '1 change still waiting to sync.' : '{n} changes still waiting to sync.', { n: waiting })
       : t('Could not sync yet. Your changes are saved on this device.');
-    setTimeout(function() { if(bar) bar.style.display = 'none'; }, done ? 2500 : 6000);
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(function() { if(bar) bar.style.display = 'none'; }, done ? 2500 : 6000);
   };
 
   window.addEventListener('offline', onOffline);

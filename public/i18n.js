@@ -1105,7 +1105,8 @@ var I18N = {
     'Wrong secret code. Copy the script again and deploy it again.': 'Code secret incorrect. Recopiez le script et redéployez-le.',
     '{n} records sent.': '{n} écritures envoyées.',
     '{n} changes still waiting to sync.': '{n} modifications attendent encore d’être synchronisées.',
-    'Could not sync yet. Your changes are saved on this device.': 'Synchronisation impossible pour l’instant. Vos modifications sont enregistrées sur cet appareil.'
+    'Could not sync yet. Your changes are saved on this device.': 'Synchronisation impossible pour l’instant. Vos modifications sont enregistrées sur cet appareil.',
+    '1 change still waiting to sync.': '1 modification attend encore d’être synchronisée.'
   }
 };
 
