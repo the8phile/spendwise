@@ -12,6 +12,9 @@ public/service-worker.js  offline cache (never caches /api)
 public/chipsme*.js        ChipsMe calculations, local store and screens
 public/money*.js          money overview calculations and screens
 public/commands*.js       typed and spoken commands: rows, screen, voice
+public/sheets-ui.js       Google Sheets screen and automatic sending
+public/sheets-script.gs   Apps Script that places records in the sheet
+public/manifest.json      install settings (icons in public/icons/)
 app.py                    FastAPI backend: accounts, sync, receipt scanner, AI routes
 test_app.py               backend tests
 test_*.mjs                frontend tests
@@ -41,6 +44,9 @@ vercel.json               Vercel settings (FastAPI preset, headers)
   the capital target and the limit are typed in the app (Money settings).
 - Commands: type or say one sentence in English or French; Claude proposes the
   records, you check them, then save. Only listed accounts can use it.
+- Google Sheets: new ChipsMe sales and payments are added to the sheet's record
+  and pending tabs. One direction only; edits and deletions are not sent.
+- Installable on phones; works offline and reports what is still waiting.
 
 ### Importing the ChipsMe spreadsheet
 
@@ -52,6 +58,13 @@ python tools/chipsme_import.py export.xlsx C:\somewhere\chipsme-import.json --se
 ```
 
 Then in the app: ChipsMe, Import, choose the file, check the names, confirm.
+
+### Connecting a Google Sheet
+
+In the app: Money settings, Google Sheets. Make a copy of the sheet first, copy
+the script, paste it under Extensions, Apps Script, deploy it as a web app, and
+paste its address into the app. Keep the address and the script private. Test on
+the copy, delete the test records in the app, then repeat for the real sheet.
 
 ### Environment variables (Vercel project settings)
 
@@ -87,6 +100,8 @@ node --test test_chipsme.mjs
 node --test test_chipsme_store.mjs
 node --test test_money.mjs
 node --test test_commands.mjs
+node --test test_sheets_script.mjs
+node --test test_install.mjs
 python tools/i18n_extract.py
 ```
 
