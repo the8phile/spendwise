@@ -1350,6 +1350,9 @@ button,input,select,textarea{font-family:'Plus Jakarta Sans',sans-serif;transiti
   [data-theme] .summary-strip{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;margin:0 -12px 18px;padding:2px 12px 6px;scroll-padding:0 12px;scrollbar-width:none}
   [data-theme] .summary-strip::-webkit-scrollbar{display:none}
   [data-theme] .summary-strip .s-card{flex:0 0 78%;scroll-snap-align:start}
+  /* Business screens show every figure at once: a sideways strip hid some of them. */
+  [data-theme] .form-narrow .summary-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(136px,1fr));overflow:visible;margin:0 0 18px;padding:0;gap:8px}
+  [data-theme] .form-narrow .summary-strip .s-value{font-size:clamp(14px,4.4vw,19px)}
   .quick-row{gap:8px}
 }
 #offline-bar.syncing,#offline-bar.synced{color:#fff !important}

@@ -70,6 +70,16 @@ function cmRender(page) { if (CM_PAGES[page]) { CM_PAGES[page](); cmSync(); } }
 function cmOpen(page, contactId) { cmContactId = contactId || ''; nav(page, null); }
 
 // ── Overview ──
+/* Says exactly which opening figures keep Cash, Stock value or Capital "Not set". */
+function cmMissing(products, r) {
+  if (r.all) return '';
+  var names = products.filter(function (p) { return !r.product(p.product_key); }).map(function (p) { return p.name; });
+  return '<div class="card cm-form" style="margin-bottom:12px">'
+    + (r.cash ? '' : '<div>' + t('Opening cash is missing. Use "Set cash on hand".') + '</div>')
+    + (names.length ? '<div>' + t('Stock count still missing for: {list}. Type 0 if you have none.', { list: names.join(', ') }) + '</div>'
+      + '<button class="btn-ghost" onclick="cmOpen(\'chips-stock\')">' + t('Enter stock counts') + '</button>' : '')
+    + '</div>';
+}
 CM_PAGES.chips = function () {
   var d = cmData(), month = today().slice(0, 7);
   var p = CM.profit(d.entries, month + '-01', month + '-31');
@@ -81,7 +91,7 @@ CM_PAGES.chips = function () {
     + cmCard(t('Cash'), r.cash ? cmMoneyText(CM.cash(d.entries)) : t('Not set'), 's-card-income')
     + cmCard(t('Money owed'), cmMoneyText(CM.totalOwed(d.entries)), 's-card-budget')
     + cmCard(t('Stock value'), r.stock ? money(CM.stockValue(d.products, d.entries)) : t('Not set'), 's-card-expense') + '</div>'
-    + (r.all ? '' : '<div class="card" style="margin-bottom:12px">' + t('Enter opening cash and a count for every product to see Cash, Stock value and Capital.') + '</div>')
+    + cmMissing(d.products, r)
     + '<div class="set-list"><div class="set-row">' + t('Profit this month') + '<span class="set-val">' + cmMoneyText(p.profit) + '</span></div>'
     + '<div class="set-row">' + t('Losses this month') + '<span class="set-val">' + money(p.losses) + '</span></div></div>'
     + '<div class="quick-row">'
