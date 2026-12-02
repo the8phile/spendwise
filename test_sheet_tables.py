@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from sheet_tables import TAB_NAMES, build_tables
+from sheet_tables import DEFAULT_PRODUCTS, TAB_NAMES, build_tables
 
 CASES = json.loads((Path(__file__).parent / "test_sheet_cases.json").read_text(encoding="utf-8"))
 
@@ -110,3 +110,7 @@ def test_missing_cash_is_money_to_repay():
     assert built["SW Credit"]["rows"] == [["2026-03-01", "Me", "Cash to repay", 10000, 0, ""]]
     assert built["SW Customers"]["rows"][0][5] == 10000
     assert built["SW Monthly"]["rows"] == []
+
+
+def test_default_profits_match_the_app():
+    assert [p[3] for p in DEFAULT_PRODUCTS] == [200, 250, 250, 0]

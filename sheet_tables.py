@@ -4,7 +4,7 @@ import html
 
 TAB_NAMES = ["SW Sales", "SW Credit", "SW Customers", "SW Stock and money", "SW Monthly", "SW Overview"]
 DEFAULT_PRODUCTS = [("mini", "ChipsMe Mini", 2000, 200), ("max", "ChipsMe Max", 2000, 250),
-                    ("peanut", "Peanut", 2000, 200), ("mata", "Mata chips", 2000, 0)]   # price, profit
+                    ("peanut", "Peanut", 2000, 250), ("mata", "Mata chips", 2000, 0)]   # price, profit
 NOT_SET = "Not set"
 OPENINGS = ("opening_cash", "opening_stock")
 STOCK_AND_MONEY = {"restock": "Restock", "loss": "Lost packets", "expense": "Expense",

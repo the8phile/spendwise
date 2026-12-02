@@ -176,20 +176,6 @@ test('a lower count of a counted product shows how many packets are missing', ()
   assert.equal(CM.missingPackets([...counted, e('sale', { product_key: 'mini', quantity: 5.6, contact_id: 'a' })], 'mini', 34), 0.4);
   assert.equal(CM.missingPackets([e('restock', { product_key: 'mini', quantity: 40 })], 'mini', 34), 0);   // never counted
 });
-test('missing cash becomes money owed: capital and profit stay the same', () => {
-  const products = CM.withDefaults([]);
-  const start = [e('opening_cash', { amount: 70000 })];
-  assert.equal(CM.missingCash(start, 60000), 10000);
-  assert.equal(CM.missingCash(start, 70000), 0);
-  assert.equal(CM.missingCash(start, 90000), 0);
-  assert.equal(CM.missingCash([e('capital_in', { amount: 70000 })], 60000), 0);   // cash never set
-  const short = [...start, e('cash_short', { amount: 10000, contact_id: 'me' })];
-  assert.deepEqual([CM.cash(short), CM.totalOwed(short), CM.capital(products, short)], [60000, 10000, 70000]);
-  assert.deepEqual(plain(CM.balances(short)), { me: 10000 });
-  assert.equal(CM.profit(short, '2026-01-01', '2026-12-31').profit, 0);
-  const back = [...short, e('payment', { amount: 4000, contact_id: 'me' })];
-  assert.deepEqual([CM.cash(back), CM.totalOwed(back)], [64000, 6000]);
-});
 test('packets found again are taken back from the losses that counts recorded, newest first', () => {
   const base = [e('opening_stock', { product_key: 'mini', quantity: 40 }),
     e('loss', { offline_id: 'e-1', product_key: 'mini', quantity: 5, amount: 10000, note: 'Stock count' }),
@@ -202,15 +188,6 @@ test('packets found again are taken back from the losses that counts recorded, n
   assert.equal(all.packets, 8);
   for (const n of [28, 10]) assert.equal(CM.foundPackets(base, 'mini', n).packets, 0);
   assert.equal(CM.foundPackets(base.slice(1), 'mini', 100).packets, 0);   // never counted
-});
-test('money found again first repays the recorded shortage', () => {
-  const short = [e('opening_cash', { amount: 50000 }), e('cash_short', { amount: 10000, contact_id: 'me' })];
-  assert.equal(CM.cashFound(short, 50000, 'me'), 10000);
-  assert.equal(CM.cashFound(short, 44000, 'me'), 4000);
-  assert.equal(CM.cashFound(short, 90000, 'me'), 10000);
-  assert.equal(CM.cashFound(short, 30000, 'me'), 0);
-  assert.equal(CM.cashFound([...short, e('payment', { amount: 10000, contact_id: 'me' })], 90000, 'me'), 0);
-  assert.equal(CM.cashFound([e('cash_short', { amount: 10, contact_id: 'me' })], 90, 'me'), 0);   // cash never set
 });
 test('profit follows the money received, so capital moves by exactly the profit', () => {
   const products = CM.withDefaults([]), mini = products[0];

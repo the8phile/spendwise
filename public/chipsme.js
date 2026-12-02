@@ -3,7 +3,7 @@ var CM = (function () {
   var DEFAULT_PRODUCTS = [
     { product_key: 'mini',   name: 'ChipsMe Mini', price: 2000, unit_profit: 200, low_stock: 20 },
     { product_key: 'max',    name: 'ChipsMe Max',  price: 2000, unit_profit: 250, low_stock: 20 },
-    { product_key: 'peanut', name: 'Peanut',       price: 2000, unit_profit: 200, low_stock: 20 },
+    { product_key: 'peanut', name: 'Peanut',       price: 2000, unit_profit: 250, low_stock: 20 },
     { product_key: 'mata',   name: 'Mata chips',   price: 2000, unit_profit: 0,   low_stock: 20 }
   ];
   function round(n) { return Math.round((n + Number.EPSILON) * 100) / 100; }
@@ -74,7 +74,7 @@ var CM = (function () {
     return sum(newestOpenings(entries), function (e) {
       if (e.entry_type === 'opening_cash' || e.entry_type === 'capital_in' || e.entry_type === 'payment') return e.amount;
       if (e.entry_type === 'sale' && live(e)) return e.paid;
-      if (e.entry_type === 'expense' || e.entry_type === 'cash_short') return -e.amount;   // short: owed back
+      if (e.entry_type === 'expense' || e.entry_type === 'cash_short') return -e.amount;   // cash_short: kept from an earlier version
       return 0;
     });
   }
@@ -155,11 +155,6 @@ var CM = (function () {
     if (!ready([], entries).product(key)) return 0;
     return Math.max(round(stock(entries, key) - counted), 0);
   }
-  /* Money a new cash count shows to be gone; only once cash has been set. */
-  function missingCash(entries, counted) {
-    if (!ready([], entries).cash) return 0;
-    return Math.max(round(cash(entries) - counted), 0);
-  }
   var COUNT_NOTE = 'Stock count';   // marks a loss that a count recorded
   /* Packets a higher count finds again, taken back from those losses, newest first.
    * rows are the changed losses; quantity 0 means the loss goes. */
@@ -176,11 +171,6 @@ var CM = (function () {
         rows.push(Object.assign({}, e, { quantity: quantity, amount: round(e.amount * quantity / e.quantity), rev: (e.rev || 0) + 1 }));
       });
     return { packets: round(more - left), rows: rows };
-  }
-  /* Of the money a higher cash count finds, how much pays back the owner's shortage. */
-  function cashFound(entries, counted, owner) {
-    if (!ready([], entries).cash) return 0;
-    return Math.max(Math.min(round(counted - cash(entries)), balances(entries)[owner] || 0), 0);
   }
   function missingKeys(file) {
     if (!file || !Array.isArray(file.contacts) || !Array.isArray(file.sales) || !Array.isArray(file.debts)) return [];
@@ -234,7 +224,7 @@ var CM = (function () {
            capital: capital, contactStats: contactStats, lowStock: lowStock, buildImport: buildImport,
            editedSale: editedSale, ready: ready, missingKeys: missingKeys,
            typedMoney: typedMoney, canBeNone: canBeNone,
-           missingPackets: missingPackets, missingCash: missingCash,
-           foundPackets: foundPackets, cashFound: cashFound, COUNT_NOTE: COUNT_NOTE,
+           missingPackets: missingPackets,
+           foundPackets: foundPackets, COUNT_NOTE: COUNT_NOTE,
            saleProfit: saleProfit };
 })();

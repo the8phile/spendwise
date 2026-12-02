@@ -9,7 +9,7 @@ var CM_PAGES = {};
 var CM_TYPE_LABEL = { sale: 'Sale', payment: 'Payment', restock: 'Restock', loss: 'Loss', expense: 'Expense',
   capital_in: 'Money put in', opening_stock: 'Opening stock', opening_cash: 'Opening cash', opening_debt: 'Opening debt',
   cash_short: 'Cash to repay' };
-var CM_OWNER = 'owner-cash';   // the one person who repays missing cash
+var CM_OWNER = 'owner-cash';   // owner of cash-to-repay records an earlier version made
 
 // ── Helpers ──
 function cmData() {
@@ -140,29 +140,15 @@ async function cmMoney(type) {
   if (raw === null) return;
   var n = CM.parseMoney(raw);
   if (!(n >= 0) || (n === 0 && type !== 'opening_cash')) { toast(t('Enter a valid amount.'), '⚠️'); return; }
-  var counting = type === 'opening_cash' && CM.ready([], cmStore.rows('entries')).cash;
-  if (counting && !(await cmFresh())) return;
-  var gone = counting ? CM.missingCash(cmStore.rows('entries'), n) : 0;
-  var back = counting ? CM.cashFound(cmStore.rows('entries'), n, CM_OWNER) : 0;
-  if (gone) {
-    // Less cash than the app expects: the owner owes it back, so it is never just erased.
-    if (!confirm(t('{n} is missing. Enter all sales and expenses first. Record it as money to repay?', { n: money(gone) }))) return;
-    if (!cmData().contacts.some(function (c) { return c.contact_id === CM_OWNER; })) {
-      cmStore.put('contacts', { contact_id: CM_OWNER, name: escHtml(t('Me (cash to repay)')), kind: 'customer', phone: '', quarter: '' });
-    }
-    type = 'cash_short'; n = gone;
-  } else if (type === 'opening_cash') {
-    if (back) {   // found money repays the shortage before anything else is raised
-      if (!confirm(t('{n} of the missing money is back. Record it as repaid?', { n: money(back) }))) return;
-      cmSaveEntry({ entry_type: 'payment', amount: back, contact_id: CM_OWNER });
-    }
-    // "Set cash on hand" means the total now; store the difference from the other records.
+  if (type === 'opening_cash') {
+    if (CM.ready([], cmStore.rows('entries')).cash && !(await cmFresh())) return;   // the sum below needs every record
+    // "Set cash on hand" means the total now, as typed; store the difference from the other records.
     var others = CM.cash(cmStore.rows('entries').filter(function (e) { return e.entry_type !== 'opening_cash'; }));
     if (n - others < 0) { toast(t('Record an expense for missing cash instead.'), '⚠️'); return; }
     n = CM.round(n - others);
     cmReplaceOpening('opening_cash', '');
   }
-  cmSaveEntry({ entry_type: type, amount: n, contact_id: type === 'cash_short' ? CM_OWNER : '' });
+  cmSaveEntry({ entry_type: type, amount: n, contact_id: '' });
   toast(t('Saved'));
   cmRefresh();
 }
