@@ -1750,6 +1750,8 @@ body.is-offline { margin-top: 40px; }
 <script src="chipsme-store.js"></script>
 <script src="chipsme-ui.js"></script>
 <script src="money-ui.js"></script>
+<script src="portfolio.js"></script>
+<script src="portfolio-ui.js"></script>
 <script src="commands-ui.js"></script>
 <script src="sheets-ui.js"></script>
 <script src="notify-ui.js"></script>
@@ -2044,6 +2046,7 @@ async function _cloudSyncOnce() {
       }
       pulled.push(key);
     }
+    if (typeof ensureCustomCategories === 'function') ensureCustomCategories();
     // Recorded before save(), so writing the pulled values does not mark them dirty.
     const now = localPrefs();
     pulled.forEach(function(k) { state.synced[k] = JSON.stringify(now[k]); delete state.dirty[k]; });
@@ -2063,6 +2066,7 @@ async function _cloudSyncOnce() {
 /** Re-render after a sync changed data under the open page. */
 function cloudRefreshViews() {
   if (typeof cmSync === 'function') cmSync();   // ChipsMe records sync on the same triggers
+  if (typeof pfSyncAndRender === 'function') pfSyncAndRender(false);
   [updateGreeting, syncBadges, runDetector, invalidatePlanner, renderQuickAdd]
     .forEach(function(fn) { try { fn(); } catch (e) {} });
   var active = document.querySelector('.page.active');
@@ -2072,19 +2076,19 @@ function cloudRefreshViews() {
 }
 </script>
 <nav class="mobile-nav" id="mobile-nav">
-  <button class="mob-tab active" id="mt-dashboard"  data-page="dashboard" aria-label="Dashboard">
+  <button class="mob-tab active" id="mt-dashboard" data-page="dashboard" aria-label="Overview">
     <span class="mob-icon"><i class="ti ti-home" aria-hidden="true"></i></span>
   </button>
-  <button class="mob-tab" id="mt-insights"   data-page="insights" aria-label="Stats">
-    <span class="mob-icon"><i class="ti ti-chart-bar" aria-hidden="true"></i></span>
-  </button>
-  <div class="mob-tab-spacer" aria-hidden="true"></div>
-  <button class="mob-tab" id="mt-expenses"   data-page="expenses" aria-label="Expenses">
+  <button class="mob-tab" id="mt-expenses" data-page="expenses" aria-label="Expenses">
     <span class="mob-icon"><i class="ti ti-file-text" aria-hidden="true"></i></span>
     <span class="mob-badge" id="mob-nb-count">0</span>
   </button>
-  <button class="mob-tab" id="mt-profile" data-page="profile" aria-label="Profile">
-    <span class="mob-icon"><i class="ti ti-user" aria-hidden="true"></i></span>
+  <div class="mob-tab-spacer" aria-hidden="true"></div>
+  <button class="mob-tab" id="mt-business" data-page="business" aria-label="Business">
+    <span class="mob-icon"><i class="ti ti-briefcase" aria-hidden="true"></i></span>
+  </button>
+  <button class="mob-tab" id="mt-wealth" data-page="wealth" aria-label="Investments & Piggy Bank">
+    <span class="mob-icon"><i class="ti ti-chart-pie" aria-hidden="true"></i></span>
   </button>
 </nav>
 
@@ -2125,7 +2129,10 @@ function cloudRefreshViews() {
     <a class="nav-item" onclick="nav('detector',this)"><div class="ni"><i class="ti ti-brain" aria-hidden="true"></i></div>Detector<span class="nav-badge" id="nb-alerts" style="background:var(--red)">0</span></a>
     <a class="nav-item" onclick="nav('planner',this)"><div class="ni"><i class="ti ti-map-2" aria-hidden="true"></i></div>Saving Plan</a>
     <a class="nav-item" onclick="nav('story',this)"><div class="ni"><i class="ti ti-book-2" aria-hidden="true"></i></div>Monthly Story</a>
-    <div class="nav-section">Business</div><a class="nav-item" onclick="nav('command',this)"><div class="ni"><i class="ti ti-microphone" aria-hidden="true"></i></div>Command</a>
+    <div class="nav-section">Business &amp; Wealth</div>
+    <a class="nav-item" onclick="nav('business',this)"><div class="ni"><i class="ti ti-briefcase" aria-hidden="true"></i></div>Business</a>
+    <a class="nav-item" onclick="nav('wealth',this)"><div class="ni"><i class="ti ti-chart-pie" aria-hidden="true"></i></div>Investments &amp; Piggy Bank</a>
+    <a class="nav-item" onclick="nav('command',this)"><div class="ni"><i class="ti ti-microphone" aria-hidden="true"></i></div>Command</a>
     <a class="nav-item" onclick="nav('money',this)"><div class="ni"><i class="ti ti-wallet" aria-hidden="true"></i></div>Overview</a>
     <a class="nav-item" onclick="nav('chips',this)"><div class="ni"><i class="ti ti-package" aria-hidden="true"></i></div>ChipsMe</a>
     <div class="nav-section">Account</div><a class="nav-item" onclick="nav('profile',this)"><div class="ni"><i class="ti ti-user" aria-hidden="true"></i></div>Profile</a>
@@ -2171,7 +2178,6 @@ function cloudRefreshViews() {
         <span class="notif-dot" id="notif-dot" style="display:none"></span>
         <span class="notif-count-badge" id="notif-count-badge" style="display:none">0</span>
       </div>
-      <button class="btn-add" onclick="nav('add',null)">+ Add Expense</button>
     </div>
   </header>
 
@@ -2243,22 +2249,25 @@ function cloudRefreshViews() {
       <div class="search-pill"><i class="ti ti-search" aria-hidden="true"></i><input id="exp-search" type="search" placeholder="Search transactions" oninput="applyExpFilters()"></div>
       <div class="seg" id="exp-type-seg">
         <button class="active" onclick="setExpType('all',this)">All</button>
-        <button onclick="setExpType('out',this)">Expenses</button>
+        <button onclick="setExpType('personal',this)">Personal Spend</button>
+        <button onclick="setExpType('transfer',this)">Transfers (Non-Expense)</button>
         <button onclick="setExpType('in',this)">Income</button>
       </div>
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
         <div id="filter-bar">
           <button class="chip chip-green" onclick="filterExp('all',this)">All</button>
-          <button class="chip chip-muted" onclick="filterExp('food',this)"><i class="ti ti-tools-kitchen-2" aria-hidden="true"></i> Food</button>
-          <button class="chip chip-muted" onclick="filterExp('transport',this)"><i class="ti ti-bus" aria-hidden="true"></i> Transport</button>
-          <button class="chip chip-muted" onclick="filterExp('entertainment',this)"><i class="ti ti-movie" aria-hidden="true"></i> Entertain</button>
-          <button class="chip chip-muted" onclick="filterExp('health',this)"><i class="ti ti-pill" aria-hidden="true"></i> Health</button>
-          <button class="chip chip-muted" onclick="filterExp('shopping',this)"><i class="ti ti-shopping-bag" aria-hidden="true"></i> Shopping</button>
-          <button class="chip chip-muted" onclick="filterExp('utilities',this)"><i class="ti ti-bolt" aria-hidden="true"></i> Utilities</button>
-          <button class="chip chip-purple" onclick="filterExp('__recurring',this)"><i class="ti ti-repeat" aria-hidden="true"></i> Recurring</button>
+          <button class="chip chip-muted" onclick="filterExp('connectivity',this)">📱 Connectivity</button>
+          <button class="chip chip-muted" onclick="filterExp('food',this)">🍽 Meals</button>
+          <button class="chip chip-muted" onclick="filterExp('social',this)">🎉 Social</button>
+          <button class="chip chip-muted" onclick="filterExp('transit',this)">🚌 Transit</button>
+          <button class="chip chip-muted" onclick="filterExp('tech',this)">💻 Tech</button>
+          <button class="chip chip-muted" onclick="filterExp('business_ops',this)">📦 Business Ops</button>
+          <button class="chip chip-muted" onclick="filterExp('gifts_family',this)">🎁 Gifts/Family</button>
+          <button class="chip chip-muted" onclick="filterExp('savings_transfer',this)">🐷 Piggy/Savings</button>
         </div>
         <button class="btn-add" onclick="nav('add',null)">+ Add</button>
       </div>
+      <div id="pf-recat-banner"></div>
       <div class="card">
         <div class="tx-list" id="exp-list"></div>
       </div>
@@ -2308,7 +2317,7 @@ function cloudRefreshViews() {
             <div class="form-grid">
               <div class="fg-full">
                 <label class="f-label">Description *</label>
-                <input class="f-input" id="f-name" type="text" placeholder="e.g. Coffee at Starbucks">
+                <input class="f-input" id="f-name" type="text" placeholder="e.g. Pus pus, MTN bundle, Phibmat" oninput="if(typeof PF!=='undefined'&&!window._swCatManual){var c=PF.classifyCategory(this.value,null);if(c&&document.getElementById('f-cat').querySelector('option[value='+c+']'))document.getElementById('f-cat').value=c;}">
               </div>
               <div>
                 <label class="f-label">Date *</label>
@@ -2316,27 +2325,15 @@ function cloudRefreshViews() {
               </div>
               <div>
                 <label class="f-label">Category *</label>
-                <select class="f-select" id="f-cat">
-                  <optgroup label="Daily Life">
-                    <option value="food">Food & Dining</option>
-                    <option value="transport">Transport</option>
-                    <option value="shopping">Shopping</option>
-                  </optgroup>
-                  <optgroup label="Lifestyle">
-                    <option value="entertainment">Entertainment</option>
-                    <option value="health">Health & Fitness</option>
-                    <option value="education">Education</option>
-                  </optgroup>
-                  <optgroup label="Home">
-                    <option value="utilities">Utilities</option>
-                    <option value="rent">Rent / Mortgage</option>
-                    <option value="subscriptions">Subscriptions</option>
-                  </optgroup>
-                  <optgroup label="Income">
-                    <option value="freelance">Freelance</option>
-                    <option value="salary">Salary</option>
-                  </optgroup>
-                  <option value="other">Other</option>
+                <select class="f-select" id="f-cat" onchange="window._swCatManual=true">
+                  <option value="connectivity">📱 Data, Airtime &amp; Connectivity</option>
+                  <option value="food">🍽 Daily Meals &amp; Groceries</option>
+                  <option value="social">🎉 Social, Outings &amp; Entertainment</option>
+                  <option value="transit">🚌 Campus &amp; Transit</option>
+                  <option value="tech">💻 Devices, Tech &amp; Hosting</option>
+                  <option value="business_ops">📦 Business Ops (ChipsMe &amp; KOPIA)</option>
+                  <option value="gifts_family">🎁 Gifts, Family &amp; Relationships</option>
+                  <option value="savings_transfer">🐷 Savings &amp; Piggy Bank (Transfer - Non-Expense)</option>
                 </select>
               </div>
               <div>
@@ -2973,8 +2970,9 @@ function cloudRefreshViews() {
 
       <!-- Milestones -->
       <div class="card">
-        <div class="card-head">
-          <div><div class="card-title">🏆 Savings Milestones</div><div class="card-sub">Goals unlocked as you save</div></div>
+        <div class="card-head" style="flex-wrap:wrap;gap:10px">
+          <div><div class="card-title">🏆 Savings Milestones</div><div class="card-sub">Read-only progress from House Piggy Bank + Savings Account</div></div>
+          <div id="pl-ms-summary" style="min-width:190px;text-align:right"></div>
         </div>
         <div id="pl-milestones" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;margin-top:4px"></div>
       </div>
@@ -3099,6 +3097,7 @@ function cloudRefreshViews() {
     <div class="set-list">
       <label class="set-row"><span class="set-ico ico-yellow"><i class="ti ti-bell" aria-hidden="true"></i></span>Notifications<span class="switch"><input type="checkbox" id="pf-notif" onchange="setNotificationsEnabled(this.checked)"><span></span></span></label>
       <button class="set-row" onclick="nav('language',null)"><span class="set-ico ico-purple"><i class="ti ti-language" aria-hidden="true"></i></span>Language<span class="set-val" id="pf-lang-val"></span><i class="ti ti-chevron-right" aria-hidden="true"></i></button>
+      <button class="set-row" onclick="pfRecategorizeAll()"><span class="set-ico ico-orange"><i class="ti ti-wand" aria-hidden="true"></i></span>Re-categorize Existing History<i class="ti ti-chevron-right" aria-hidden="true"></i></button>
       <label class="set-row"><span class="set-ico ico-blue"><i class="ti ti-moon" aria-hidden="true"></i></span>Dark mode<span class="switch"><input type="checkbox" id="pf-dark" onchange="setThemeDark(this.checked)"><span></span></span></label>
     </div>
     <div class="group-title">Your money</div>
@@ -3190,6 +3189,8 @@ function cloudRefreshViews() {
 <div id="p-sheets" class="page"><div class="form-narrow" id="sheets-box"></div></div>
 <div id="p-push" class="page"><div class="form-narrow" id="push-box"></div></div>
 <div id="p-box" class="page"><div class="form-narrow" id="box-view"></div></div>
+<div id="p-business" class="page"><div class="form-narrow" id="pf-business-box"></div></div>
+<div id="p-wealth" class="page"><div class="form-narrow" id="pf-wealth-box"></div></div>
 <div id="p-money" class="page"><div class="form-narrow" id="mn-overview"></div></div>
 <div id="p-venture" class="page"><div class="form-narrow" id="mn-venture"></div></div>
 <div id="p-savings" class="page"><div class="form-narrow" id="mn-savings"></div></div>
@@ -3360,18 +3361,14 @@ function cloudRefreshViews() {
 const PALETTE = ['#6366F1','#74b9ff','#a29bfe','#fd79a8','#ffa94d','#55efc4','#e17055','#fdcb6e','#ff6b6b','#6c5ce7','#00cec9','#fab1a0','#81ecec','#dfe6e9','#b2bec3'];
 
 const DEFAULT_CATS = {
-  food:          {label:'Food & Dining',    emoji:'🍽',  color:'#6366F1', group:'daily',     budget:60000},
-  transport:     {label:'Transport',         emoji:'🚌',  color:'#74b9ff', group:'daily',     budget:30000},
-  shopping:      {label:'Shopping',          emoji:'🛍',  color:'#ffa94d', group:'daily',     budget:40000},
-  entertainment: {label:'Entertainment',     emoji:'🎬',  color:'#a29bfe', group:'lifestyle', budget:20000},
-  health:        {label:'Health & Fitness',  emoji:'💊',  color:'#fd79a8', group:'lifestyle', budget:25000},
-  education:     {label:'Education',         emoji:'📚',  color:'#55efc4', group:'lifestyle', budget:20000},
-  utilities:     {label:'Utilities',         emoji:'⚡',  color:'#fdcb6e', group:'home',      budget:30000},
-  rent:          {label:'Rent / Mortgage',   emoji:'🏠',  color:'#e17055', group:'home',      budget:0},
-  subscriptions: {label:'Subscriptions',     emoji:'📱',  color:'#6c5ce7', group:'home',      budget:15000},
-  freelance:     {label:'Freelance',         emoji:'💼',  color:'#6366F1', group:'income',    budget:0},
-  salary:        {label:'Salary',            emoji:'💵',  color:'#00cec9', group:'income',    budget:0},
-  other:         {label:'Other',             emoji:'📦',  color:'#b2bec3', group:'custom',    budget:15000},
+  connectivity:     {label:'Data, Airtime & Connectivity',     emoji:'📱', color:'#74b9ff', group:'daily',     budget:20000},
+  food:             {label:'Daily Meals & Groceries',          emoji:'🍽', color:'#6366F1', group:'daily',     budget:60000},
+  social:           {label:'Social, Outings & Entertainment',  emoji:'🎉', color:'#a29bfe', group:'lifestyle', budget:20000},
+  transit:          {label:'Campus & Transit',                 emoji:'🚌', color:'#ffa94d', group:'daily',     budget:30000},
+  tech:             {label:'Devices, Tech & Hosting',          emoji:'💻', color:'#6c5ce7', group:'home',      budget:25000},
+  business_ops:     {label:'Business Ops (ChipsMe & KOPIA)',   emoji:'📦', color:'#fdcb6e', group:'custom',    budget:0},
+  gifts_family:     {label:'Gifts, Family & Relationships',    emoji:'🎁', color:'#fd79a8', group:'lifestyle', budget:20000},
+  savings_transfer: {label:'Savings & Piggy Bank (Transfer)',  emoji:'🐷', color:'#34D399', group:'home',      budget:0, isTransfer:true},
 };
 /** Category label for display: translated only while it is still the built-in default. */
 function catLabel(id) {
@@ -3406,12 +3403,48 @@ function getUserStorageKey(email) {
 function getUserExpKey()  { return getUserStorageKey(USER_PROFILE.accountEmail) + '_exp';  }
 function getUserCatKey()  { return getUserStorageKey(USER_PROFILE.accountEmail) + '_cats'; }
 
+var LEGACY_DEFAULT_LABELS = {
+  food:'Food & Dining', transport:'Transport', shopping:'Shopping', entertainment:'Entertainment',
+  health:'Health & Fitness', education:'Education', utilities:'Utilities', rent:'Rent / Mortgage',
+  subscriptions:'Subscriptions', freelance:'Freelance', salary:'Salary', other:'Other'
+};
+function ensureCustomCategories() {
+  if (!categories || typeof categories !== 'object') categories = {};
+  var changed = false;
+  Object.keys(LEGACY_DEFAULT_LABELS).forEach(function(k) {
+    if (k !== 'food' && categories[k] && unescHtml(categories[k].label) === LEGACY_DEFAULT_LABELS[k]) {
+      delete categories[k]; changed = true;
+    }
+  });
+  Object.keys(DEFAULT_CATS).forEach(function(k) {
+    if (!categories[k]) {
+      categories[k] = JSON.parse(JSON.stringify(DEFAULT_CATS[k])); changed = true;
+    } else if (k === 'food' && unescHtml(categories[k].label) === 'Food & Dining') {
+      categories[k].label = DEFAULT_CATS.food.label; changed = true;
+    }
+  });
+  if (typeof syncCatSelect === 'function') syncCatSelect();
+  return changed;
+}
+function syncCatSelect() {
+  var sel = document.getElementById('f-cat');
+  if (!sel || !categories) return;
+  var prev = sel.value;
+  sel.innerHTML = Object.keys(categories).map(function(k) {
+    var c = categories[k];
+    return '<option value="' + escHtml(k) + '">' + (c.emoji || '📦') + ' ' + escHtml(unescHtml(catLabel(k))) + '</option>';
+  }).join('');
+  if (prev && categories[prev]) sel.value = prev;
+  else if (categories.food) sel.value = 'food';
+}
+
 // Load this user's data from their own scoped key
 function loadUserData() {
   var expKey = getUserExpKey();
   var catKey = getUserCatKey();
   try { expenses   = JSON.parse(localStorage.getItem(expKey)  || '[]'); } catch(e) { expenses = []; }
   try { categories = JSON.parse(localStorage.getItem(catKey)  || 'null') || JSON.parse(JSON.stringify(DEFAULT_CATS)); } catch(e) { categories = JSON.parse(JSON.stringify(DEFAULT_CATS)); }
+  if (typeof ensureCustomCategories === 'function') ensureCustomCategories();
 }
 
 // Initial load — uses current USER_PROFILE.accountEmail (could be empty = guest)
@@ -3470,6 +3503,7 @@ function escHtml(str) {
 }
 /** Reverse escHtml (entities → text). Used to show stored text in inputs and to normalise names from the server. */
 function unescHtml(s) { var ta = document.createElement('textarea'); ta.innerHTML = s || ''; return ta.value; }
+ensureCustomCategories();
 
 // ── money() — hoisted, uses USER_PROFILE ──
 function money(n) {
@@ -3559,6 +3593,7 @@ function nav(id, el) {
   if (id==='language') renderLanguage();
   if ((id.indexOf('chips') === 0 || MN_PAGE_IDS.indexOf(id) >= 0 || id === 'command' || id === 'sheets' || id === 'push' || id === 'box') && typeof cmRender === 'function') cmRender(id);
   try { setMobTab(id); } catch (e) {}
+  if (typeof pfRenderStickyHeader === 'function') pfRenderStickyHeader();
   translateDom();
 }
 
@@ -3642,6 +3677,7 @@ function qa(name, amount, cat, type, recur, freq) {
 
 function clearForm() {
   ['f-name','f-amount','f-note'].forEach(id => document.getElementById(id).value='');
+  window._swCatManual = false;
   document.getElementById('f-date').value   = today();
   document.getElementById('f-cat').value    = 'food';
   document.getElementById('f-type').value   = 'out';
@@ -3705,14 +3741,16 @@ function txCard(e, showDel=true) {
 // ═══════════════════════════════════════
 function renderDashboard() {
   if (typeof mnDashboard === 'function') mnDashboard();
+  if (typeof pfRenderStickyHeader === 'function') pfRenderStickyHeader();
   const now = new Date();
   const mk      = MN.localDate(now).slice(0,7);                                   // "YYYY-MM"
   const prevMk  = MN.localDate(new Date(now.getFullYear(), now.getMonth()-1, 1)).slice(0,7);                                   // last month
 
-  // All out/in for current month
-  const mOut  = expenses.filter(e => e.date.startsWith(mk) && e.type==='out');
+  // All out/in for current month (exclude internal savings/piggy transfers from spending totals)
+  const isSpend = e => e.type === 'out' && e.cat !== 'savings_transfer';
+  const mOut  = expenses.filter(e => e.date.startsWith(mk) && isSpend(e));
   const mIn   = expenses.filter(e => e.date.startsWith(mk) && e.type==='in');
-  const pmOut = expenses.filter(e => e.date.startsWith(prevMk) && e.type==='out');
+  const pmOut = expenses.filter(e => e.date.startsWith(prevMk) && isSpend(e));
 
   const totalSpent  = mOut.reduce((s,e) => s+e.amount, 0);
   const totalIncome = mIn.reduce((s,e)  => s+e.amount, 0);
@@ -3877,9 +3915,12 @@ function setExpType(type, btn) {
 }
 
 function applyExpFilters() {
+  if (typeof pfRenderRecatBanner === 'function') pfRenderRecatBanner();
   var q = ((document.getElementById('exp-search') || {}).value || '').trim().toLowerCase();
   renderExpenses(expenses.filter(function (e) {
-    if (_expType !== 'all' && e.type !== _expType) return false;
+    if (_expType === 'personal' && (e.type !== 'out' || e.cat === 'savings_transfer')) return false;
+    else if (_expType === 'transfer' && e.cat !== 'savings_transfer') return false;
+    else if (_expType !== 'all' && _expType !== 'personal' && _expType !== 'transfer' && e.type !== _expType) return false;
     if (_expCat === '__recurring' && !e.recur) return false;
     if (_expCat !== 'all' && _expCat !== '__recurring' && e.cat !== _expCat) return false;
     if (q) {
@@ -4399,7 +4440,8 @@ function renderDowChart(out) {
 
 /* ── Monthly summary table ── */
 function renderMonthlyTable() {
-  const out = expenses.filter(e=>e.type==='out');
+  const isTransfer = (e)=> (e && (e.is_transfer===true || e.cat==='savings_transfer' || ['piggy','biggy','savings','nkwa'].some(k=>((e.name||'')+' '+(e.note||'')).toLowerCase().includes(k))));
+  const out = expenses.filter(e=>e.type==='out' && !isTransfer(e));
   const months = [];
   const now = new Date();
   for (let i=5;i>=0;i--) {
@@ -5292,21 +5334,24 @@ function buildPlan() {
     { icon:'🧾', bg:'rgba(85,239,196,.1)', timing:t('Monthly'), title:t('Subscription audit'), desc:t("Review all recurring charges monthly. Cancel any you didn't use actively.") },
   ];
 
-  // ─── Milestones ───
+  // ─── Milestones (read-only: Piggy Bank + Savings Account in FCFA) ───
   const periodSaving  = planSaving * (planMode/30);
+  const savingsBal    = (typeof MN !== 'undefined' && typeof mnRows === 'function') ? MN.savings(mnRows()) : 0;
+  const piggyBal      = (typeof PF !== 'undefined' && typeof pfStore !== 'undefined') ? PF.piggySummary(pfStore.snapshot().piggy).balance_xaf : 0;
+  const actualSaved   = Math.round((savingsBal + piggyBal) * 100) / 100;
   const milestones = [
-    { icon:'🌱', name:t('First Save'),     amount: 10,              label:t('First savings') },
-    { icon:'☕', name:t('Coffee Fund'),    amount: 30,              label:t('30 coffee-free savings') },
-    { icon:'🎬', name:t('Movie Night'),    amount: 50,              label:t('50 saved — treat yourself!') },
-    { icon:'📚', name:t('Learning Fund'),  amount: 100,             label:t('100 milestone') },
-    { icon:'✈️', name:t('Trip Starter'),  amount: 250,             label:t('$250 travel fund') },
-    { icon:'💎', name:t('Emergency Fund'), amount: 500,             label:t('Emergency fund starter') },
-    { icon:'🏆', name:t('Goal Crusher'),   amount: Math.round(planSaving*3), label:t('3-month plan saving') },
-    { icon:'🚀', name:t('Freedom Fund'),   amount: Math.round(planSaving*12),label:t('Annual goal reached') },
-  ].map(m => ({ ...m, unlocked: periodSaving >= m.amount }));
+    { icon:'🌱', name:t('First Save'),     amount: 5000,    label:t('5,000 FCFA saved') },
+    { icon:'☕', name:t('Coffee Fund'),    amount: 15000,   label:t('15,000 FCFA saved') },
+    { icon:'🎬', name:t('Movie Night'),    amount: 25000,   label:t('25,000 FCFA saved — treat yourself!') },
+    { icon:'📚', name:t('Learning Fund'),  amount: 50000,   label:t('50,000 FCFA milestone') },
+    { icon:'✈️', name:t('Trip Starter'),  amount: 100000,  label:t('100,000 FCFA travel fund') },
+    { icon:'💎', name:t('Emergency Fund'), amount: 250000,  label:t('250,000 FCFA emergency starter') },
+    { icon:'🏆', name:t('Goal Crusher'),   amount: 500000,  label:t('500,000 FCFA milestone') },
+    { icon:'🚀', name:t('Freedom Fund'),   amount: 1000000, label:t('1,000,000 FCFA milestone') },
+  ].map(m => ({ ...m, unlocked: actualSaved >= m.amount }));
 
   return {
-    total30, daily30, targetTotal, targetDaily, planSaving, periodSaving,
+    total30, daily30, targetTotal, targetDaily, planSaving, periodSaving, actualSaved,
     reductionPct, discretionary, recurTotal, catCaps, schedule, reductions, habits, milestones,
   };
 }
@@ -5497,6 +5542,16 @@ function renderPlanner() {
   }).join('');
 
   // ── Milestones ──
+  const msSummaryEl = document.getElementById('pl-ms-summary');
+  if (msSummaryEl) {
+    const unlockedCount = plan.milestones.filter(m => m.unlocked).length;
+    const nextMs = plan.milestones.find(m => !m.unlocked);
+    const barPct = nextMs ? Math.min(100, Math.round(Math.max(0, plan.actualSaved) / nextMs.amount * 100)) : 100;
+    msSummaryEl.innerHTML = '<div style="font-size:12.5px;font-weight:700;margin-bottom:4px" translate="no">'
+      + t('Saved') + ': ' + money(plan.actualSaved) + ' · ' + unlockedCount + '/' + plan.milestones.length + '</div>'
+      + '<div style="height:7px;border-radius:999px;background:var(--bg4);overflow:hidden">'
+      + '<div style="height:100%;width:' + barPct + '%;background:var(--green)"></div></div>';
+  }
   document.getElementById('pl-milestones').innerHTML = plan.milestones.map(m=>{
     const cls     = m.unlocked ? 'pl-milestone unlocked' : 'pl-milestone locked';
     const lockEl  = m.unlocked ? '' : '<div class="pl-milestone-lock">🔒</div>';
@@ -6664,6 +6719,7 @@ function agBootApp(){
   try{nav('dashboard',null);}catch(e){}
   try{setMobTab('dashboard');}catch(e){}
   try{cmSync();}catch(e){}   // business records feed the dashboard's net worth
+  try{if (typeof pfSyncAndRender === 'function') pfSyncAndRender(false);}catch(e){}
   updateAuthUI(cloudSignedIn() ? { email: USER_PROFILE.accountEmail } : null);
   translateDom();
 }
@@ -7112,6 +7168,13 @@ function fillFormFromMomo() {
   document.querySelectorAll('.method-btn').forEach(function(b) {
     b.classList.toggle('active', b.dataset.method === r.method);
   });
+  if (typeof PF !== 'undefined') {
+    var smsRaw = (document.getElementById('momo-sms-input') && document.getElementById('momo-sms-input').value) || '';
+    var autoCat = PF.classifyCategory((r.name || '') + ' ' + smsRaw, null);
+    if (autoCat && document.getElementById('f-cat').querySelector('option[value="' + autoCat + '"]')) {
+      document.getElementById('f-cat').value = autoCat;
+    }
+  }
   closeMomoParser();
   toast(t('{provider} details filled in — review and save.', { provider: r.provider }));
 }

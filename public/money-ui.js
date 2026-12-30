@@ -11,11 +11,24 @@ function mnName(which) {
   var key = which + '_name', name = mnSettings()[key];
   return name === MONEY_DEFAULTS[key] ? t(name) : '<span translate="no">' + name + '</span>';
 }
-function mnTotals() {
+function mnBaseTotals() {
   var d = cmData(), rows = mnRows();
   var out = { chips: CM.capital(d.products, d.entries), venture: MN.ventureCash(rows), savings: MN.savings(rows),
               personal: MN.personal(rows, expenses), owed: CM.totalOwed(d.entries) };
   out.net = CM.round(out.chips + out.venture + out.savings + out.personal);
+  return out;
+}
+function mnTotals() {
+  var out = mnBaseTotals();
+  if (typeof pfUnifiedTotals === 'function') {
+    var u = pfUnifiedTotals(out);
+    out.personal = u.dailyCash;
+    out.piggy = u.piggy;
+    out.crypto = u.crypto;
+    out.brvm = u.brvm;
+    out.market_pnl_xaf = u.market_pnl_xaf;
+    out.net = u.total_net_worth_xaf;
+  }
   return out;
 }
 function mnBar(percent, danger) {
@@ -135,7 +148,8 @@ function mnCardHtml(x, link) {
     + '<b class="nw-brand" translate="no">SpendWise</b></div>'
     + '<div class="nw-chips">' + MN_CHIP + MN_WAVES + '</div>'
     + (link ? '<button class="nw-open" onclick="nav(\'money\',null)" title="' + t('Open overview') + '">' + amount + '</button>' : amount)
-    + '<div class="nw-change' + (down ? ' down' : '') + '"><span translate="no">' + change + '</span> ' + t('this month') + '</div>'
+    + '<div class="nw-change' + (down ? ' down' : '') + '"><span translate="no">' + change + '</span> ' + t('this month')
+    + (typeof pfPnlBadgeHtml === 'function' && x.market_pnl_xaf !== undefined ? pfPnlBadgeHtml(x.market_pnl_xaf, hide) : '') + '</div>'
     + (earned.cashback ? '<div class="nw-cash">' + t('Savings cashback: {day} last day, {month} this month',
         { day: shown('+' + mnExact(earned.lastCashback)), month: shown('+' + mnExact(earned.cashback)) }) + '</div>' : '')
     + '<div class="nw-foot" translate="no"><span class="nw-holder">' + holder + '</span><span class="nw-digits" aria-hidden="true">•••• ••••</span></div>'
@@ -155,6 +169,9 @@ CM_PAGES.money = function () {
     + '<div class="set-list">' + mnItem('ChipsMe', x.chips, "nav('chips',null)")
     + mnItem(mnName('venture'), x.venture, "nav('venture',null)")
     + mnItem(mnName('savings'), x.savings, "nav('savings',null)")
+    + (x.piggy !== undefined ? mnLine(t('House Piggy Bank'), cmMoneyText(x.piggy)) : '')
+    + (x.crypto !== undefined ? mnLine('Crypto (BTC & TRX)', cmMoneyText(x.crypto)) : '')
+    + (x.brvm !== undefined ? mnLine('BRVM Stocks', cmMoneyText(x.brvm)) : '')
     + mnItem(t('Personal money'), x.personal, "nav('money-settings',null)") + '</div>'
     + '<div class="set-list">' + mnLine(t('Money owed to you'), cmMoneyText(x.owed))
     + mnLine(t('Losses this month'), money(lossMonth)) + mnLine(t('Losses all time'), money(lossAll)) + '</div>'
@@ -205,6 +222,7 @@ function mnDashboard() {
   if (!today || !worth) return;
   today.innerHTML = mnTodayCard();
   worth.innerHTML = mnCardHtml(mnTotals(), true);
+  if (typeof pfRenderPanel === 'function') pfRenderPanel();
   translateDom(today); translateDom(worth);
 }
 /* Used by analyzeSpending(): the daily limit appears on the Notifications page. */

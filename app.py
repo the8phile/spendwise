@@ -137,6 +137,9 @@ with engine.begin() as _conn:  # runs once per cold start
         _conn.execute(text(_stmt))
 add_missing_columns(engine)
 
+import portfolio
+portfolio.init_schema(engine)
+
 app = FastAPI(title="SpendWise API")
 
 
@@ -1267,6 +1270,38 @@ def box_text(lang: str = "en", authorization: Annotated[str | None, Header()] = 
     saved = datetime.fromisoformat(row["saved_at"]) + timedelta(hours=1)   # Cameroon, UTC+1
     return PlainTextResponse(notify.box_message(lang, figures, saved.strftime("%d/%m %H:%M")),
                              headers={"Cache-Control": "no-store"})
+
+
+_pf_router = portfolio.create_router(lambda: engine, current_user)
+app.include_router(_pf_router)
+
+# Backward-compat alias: serve the same portfolio router under /api/investments
+# so /api/investments/tron/chart (and other portfolio endpoints) resolve too.
+_inv_router = portfolio.create_router(lambda: engine, current_user)
+# rewrite prefix by rebuilding router with /api/investments base
+for r in _inv_router.routes:
+    try:
+        if hasattr(r, "path") and r.path.startswith("/api/portfolio"):
+            r.path = r.path.replace("/api/portfolio", "/api/investments", 1)
+    except Exception:
+        pass
+app.include_router(_inv_router)
+
+
+@app.get("/api/net-worth")
+def net_worth_alias(user: User, refresh: bool = False):
+    return _pf_router.routes[-1].endpoint(refresh=refresh, user=user)
+
+
+@app.get("/api/investments/tron/chart")
+def tron_chart_alias(range: Literal["1d", "7d", "30d", "90d", "since_2023"] = "7d", user: User = None):
+    return portfolio._compute_tron_chart_public(engine, user, range)
+
+
+@app.post("/api/investments/tron/quantity")
+def tron_quantity_alias(body: dict, user: User):
+    return portfolio._update_tron_quantity_public(engine, user, body)
+
 
 
 # ── Local dev only ───────────────────────────────────────────────────────────

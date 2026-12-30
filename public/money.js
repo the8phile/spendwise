@@ -66,7 +66,7 @@ var MN = (function () {
     return before > 0 ? Math.round(earned / before * 1000) / 10 : null;
   }
   function todaySpend(expenses, day) {
-    return sum(expenses, function (x) { return x.type === 'out' && x.date === day ? x.amount : 0; });
+    return sum(expenses, function (x) { return x.type === 'out' && x.cat !== 'savings_transfer' && x.date === day ? x.amount : 0; });
   }
   function limitState(spent, limit) {
     if (!(limit > 0)) return 'off';
