@@ -1,4 +1,4 @@
-const CACHE = 'spendwise-v33';
+const CACHE = 'spendwise-v34';
 const PRECACHE = ['/', '/index.html', '/manifest.json', '/i18n.js', '/chipsme.js', '/money.js', '/portfolio.js', '/commands.js', '/chipsme-store.js', '/chipsme-ui.js', '/money-ui.js', '/portfolio-ui.js', '/commands-ui.js', '/sheets-ui.js', '/notify-ui.js', '/box-ui.js', '/sheets-script.gs', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-180.png'];
 
 self.addEventListener('install', e => {
