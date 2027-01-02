@@ -96,14 +96,14 @@ html,body{height:100%;font-family:'Plus Jakarta Sans',sans-serif;background:var(
 button,input,select,textarea{font-family:'Plus Jakarta Sans',sans-serif;transition:background-color .22s,border-color .22s,color .22s;}
 
 /* ── Layout ── */
-.layout{display:flex;height:100vh;overflow:hidden}
+.layout{display:flex;height:100vh;width:100%;overflow:hidden}
 
 /* ── Sidebar ── */
-.sidebar{width:var(--sidebar-w);flex-shrink:0;background:var(--bg2);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow-y:auto}
-.logo-wrap{padding:22px 20px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:11px}
+.sidebar{width:var(--sidebar-w);flex-shrink:0;background:var(--bg2);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow-y:auto;overflow-x:hidden}
+.logo-wrap{padding:22px 20px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:11px;flex-shrink:0}
 .logo-mark{width:36px;height:36px;background:var(--accent);border-radius:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
 .logo-mark svg{width:18px;height:18px;fill:var(--accent-ink)}
-.logo-name{font-size:16px;font-weight:700;letter-spacing:-.4px}
+.logo-name{font-size:16px;font-weight:700;letter-spacing:-.4px;white-space:nowrap}
 .logo-tagline{font-size:10px;color:var(--text3);margin-top:1px}
 .sidebar-nav{padding:14px 12px;flex:1}
 .nav-section{font-size:10px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--text3);padding:0 8px;margin:14px 0 5px}
@@ -120,7 +120,7 @@ button,input,select,textarea{font-family:'Plus Jakarta Sans',sans-serif;transiti
 .u-role{font-size:10.5px;color:var(--text3)}
 
 /* ── Main ── */
-.main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+.main{flex:1;min-width:0;display:flex;flex-direction:column;overflow-y:auto;overflow-x:hidden}
 .topbar{height:62px;background:var(--bg2);border-bottom:1px solid var(--border);padding:0 28px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0}
 .page-title{font-size:18px;font-weight:700;letter-spacing:-.4px}
 .page-sub{font-size:11.5px;color:var(--text3);margin-top:1px}
@@ -2115,25 +2115,27 @@ function cloudRefreshViews() {
       <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 14.93V18h-2v-1.07C9.39 16.57 8 15.42 8 14h2c0 .55.9 1 2 1s2-.45 2-1c0-.61-.63-1-2.38-1.41C9.64 12.15 8 11.36 8 10c0-1.42 1.39-2.57 3-2.93V6h2v1.07C14.61 7.43 16 8.58 16 10h-2c0-.55-.9-1-2-1s-2 .45-2 1c0 .61.63 1 2.38 1.41C14.36 11.85 16 12.64 16 14c0 1.42-1.39 2.57-3 2.93z"/></svg>
     </div>
     <div><div class="logo-name">SpendWise</div><div class="logo-tagline">Smart Finance</div></div>
-<nav class="sidebar-nav">
+  </div>
+  <nav class="sidebar-nav">
     <div class="nav-section">Nav</div>
-    <a class="nav-item active" onclick="showPage('dashboard')"><div class="ni"><i class="ti ti-home" aria-hidden="true"></i></div>Dashboard</a>
-    <a class="nav-item" onclick="showPage('expenses')"><div class="ni"><i class="ti ti-file-text" aria-hidden="true"></i></div>Expenses<span class="nav-badge" id="nb-count">0</span></a>
-    <a class="nav-item" onclick="showPage('business')"><div class="ni"><i class="ti ti-briefcase" aria-hidden="true"></i></div>Business</a>
-    <a class="nav-item" onclick="showPage('wealth')"><div class="ni"><i class="ti ti-chart-pie" aria-hidden="true"></i></div>Wealth</a>
+    <a class="nav-item active" onclick="showPage('dashboard',this)"><div class="ni"><i class="ti ti-home" aria-hidden="true"></i></div>Dashboard</a>
+    <a class="nav-item" onclick="showPage('expenses',this)"><div class="ni"><i class="ti ti-file-text" aria-hidden="true"></i></div>Expenses<span class="nav-badge" id="nb-count">0</span></a>
+    <a class="nav-item" onclick="showPage('business',this)"><div class="ni"><i class="ti ti-briefcase" aria-hidden="true"></i></div>Business</a>
+    <a class="nav-item" onclick="showPage('wealth',this)"><div class="ni"><i class="ti ti-chart-pie" aria-hidden="true"></i></div>Wealth</a>
     <div class="nav-float">
       <div style="display:flex;justify-content:center;padding:12px">
-        <button onclick="showPage('add')" style="width:56px;height:56px;border-radius:50%;background:#F5C518;border:none;color:#111214;font-size:22px;font-weight:800;cursor:pointer">+</button>
+        <button onclick="showPage('add',null)" style="width:56px;height:56px;border-radius:50%;background:#F5C518;border:none;color:#111214;font-size:22px;font-weight:800;cursor:pointer">+</button>
       </div>
     </div>
   </nav>
 
-<div class="sidebar-footer">
-  <div class="user-row" onclick="showPage('profile',null)" style="cursor:pointer">
-    <span id="sb-avatar"></span>
-    <div><div class="u-name" id="sb-name" translate="no"></div><div class="u-role" id="sb-role"></div></div>
+  <div class="sidebar-footer">
+    <div class="user-row" onclick="showPage('profile',null)" style="cursor:pointer">
+      <span id="sb-avatar"></span>
+      <div><div class="u-name" id="sb-name" translate="no"></div><div class="u-role" id="sb-role"></div></div>
+    </div>
   </div>
-</div>
+</aside>
 
 <!-- ═══ MAIN ═══ -->
 <div class="main">
@@ -3550,6 +3552,8 @@ const PINFO = {
   push:             {title:'Phone notifications', sub:'Daily cashback and ChipsMe summary'},
   box:              {title:'Home Screen box', sub:'Your figures on the iPhone Home Screen'},
   money:            {title:'Overview',            sub:'All your money in one place'},
+  business:         {title:'Business',            sub:'ChipsMe & KOPIA'},
+  wealth:           {title:'Wealth',              sub:'Crypto, BRVM & Piggy Bank'},
   venture:          {title:'Second business',     sub:'Income, costs and capital'},
   savings:          {title:'Savings',             sub:'Deposits and withdrawals'},
   'money-settings': {title:'Money settings',      sub:'Names, targets and limits'},
@@ -3563,6 +3567,7 @@ const PINFO = {
 };
 
 function nav(id, el) {
+  if (!document.getElementById('p-' + id)) { console.warn('Unknown page:', id); return; }
   if (id !== 'command' && typeof cmdStopMic === 'function') cmdStopMic(true);   // never record off screen
   if (!document.getElementById('p-' + id).classList.contains('active')) document.querySelector('.content').scrollTop = 0;   // not on re-renders
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
@@ -3570,11 +3575,12 @@ function nav(id, el) {
   document.getElementById('p-' + id).classList.add('active');
   if (el) el.classList.add('active');
   else {
-    const order = ['dashboard','expenses','add','categories','budgets','insights','detector','planner','story','command','money','chips','profile'];
+    const order = ['dashboard','expenses','business','wealth'];
     document.querySelectorAll('.nav-item')[order.indexOf(id)]?.classList.add('active');
   }
-  document.getElementById('pt').textContent = t(PINFO[id].title);
-  document.getElementById('ps').textContent = t(PINFO[id].sub);
+  const pInfo = PINFO[id] || { title: id, sub: '' };
+  const ptEl = document.getElementById('pt'); if (ptEl) ptEl.textContent = t(pInfo.title);
+  const psEl = document.getElementById('ps'); if (psEl) psEl.textContent = t(pInfo.sub);
   syncBadges();
   if (id==='dashboard')  renderDashboard();
   if (id==='expenses')   applyExpFilters();
@@ -3747,9 +3753,14 @@ function isTransfer(e){
   return ['piggy','biggy','savings','nkwa'].some(k=>text.includes(k));
 }
 
+function showPage(id, el) {
+  try { return nav(id, el || null); } catch (e) { console.error('showPage error:', e); }
+}
+
 function renderDashboard() {
-  if (typeof mnDashboard === 'function') mnDashboard();
-  if (typeof pfRenderStickyHeader === 'function') pfRenderStickyHeader();
+  try {
+    if (typeof mnDashboard === 'function') mnDashboard();
+    if (typeof pfRenderStickyHeader === 'function') pfRenderStickyHeader();
   const now = new Date();
   const mk      = MN.localDate(now).slice(0,7);                                   // "YYYY-MM"
   const prevMk  = MN.localDate(new Date(now.getFullYear(), now.getMonth()-1, 1)).slice(0,7);                                   // last month
@@ -3894,6 +3905,9 @@ function renderDashboard() {
   if (recurEl) recurEl.innerHTML = recurrings.length
     ? recurrings.map(e=>txCard(e,false)).join('')
     : '<div class="empty" style="padding:20px"><p style="font-size:13px">' + t('No recurring expenses yet') + '</p></div>';
+  } catch (err) {
+    console.error('renderDashboard error:', err);
+  }
 }
 
 // ═══════════════════════════════════════
@@ -6713,23 +6727,31 @@ function agForgotPw(){
 
 function agBootApp(){
   _authGateShown = true;
-  try { dismissSplash(); } catch(e) {}
-  agHideGate();
-  var layout=document.getElementById('app-layout');
-  if(layout)layout.style.display='flex';
-  var df=document.getElementById('f-date');if(df)df.value=today();
-  try{updateGreeting();}catch(e){}
-  try{syncBadges();}catch(e){}
-  try{runDetector();}catch(e){}
-  try{renderDashboard();}catch(e){}
-  try{bindMobileNav();}catch(e){}
-  try{renderQuickAdd();}catch(e){}
-  try{nav('dashboard',null);}catch(e){}
-  try{setMobTab('dashboard');}catch(e){}
-  try{cmSync();}catch(e){}   // business records feed the dashboard's net worth
-  try{if (typeof pfSyncAndRender === 'function') pfSyncAndRender(false);}catch(e){}
-  updateAuthUI(cloudSignedIn() ? { email: USER_PROFILE.accountEmail } : null);
-  translateDom();
+  try {
+    dismissSplash();
+    agHideGate();
+    var layout=document.getElementById('app-layout');
+    if(layout)layout.style.display='flex';
+    var df=document.getElementById('f-date');if(df)df.value=today();
+    try{updateGreeting();}catch(e){}
+    try{syncBadges();}catch(e){}
+    try{runDetector();}catch(e){}
+    try{renderDashboard();}catch(e){}
+    try{bindMobileNav();}catch(e){}
+    try{renderQuickAdd();}catch(e){}
+    try{nav('dashboard',null);}catch(e){}
+    try{setMobTab('dashboard');}catch(e){}
+    try{cmSync();}catch(e){}   // business records feed the dashboard's net worth
+    try{if (typeof pfSyncAndRender === 'function') pfSyncAndRender(false);}catch(e){}
+    try{updateAuthUI(cloudSignedIn() ? { email: USER_PROFILE.accountEmail } : null);}catch(e){}
+    try{translateDom();}catch(e){}
+  } catch (err) {
+    console.error('Boot error:', err);
+  } finally {
+    try { dismissSplash(); } catch(e) {}
+    var _s = document.getElementById('splash-screen');
+    if (_s) { _s.classList.add('hide'); _s.style.display = 'none'; }
+  }
 }
 
 function agDoGuest(){
@@ -7831,6 +7853,14 @@ function openSettings() { nav('profile', null); }
   // Also render when DOM ready
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', ()=>setTimeout(renderDc, 50));
   else setTimeout(renderDc, 50);
+  // Hard 3-second safety timeout so the splash screen can never freeze at 0%
+  setTimeout(function(){
+    try { if (typeof dismissSplash === 'function') dismissSplash(); } catch(e) {}
+    try {
+      var s = document.getElementById('splash-screen');
+      if (s) { s.classList.add('hide'); s.style.display = 'none'; }
+    } catch(e) {}
+  }, 3000);
 })();
 </script>
 
